@@ -76,8 +76,8 @@ The app is a small native shell around the web view the system provides
   runs as several processes of its own. They are started by the app, so the
   scale counts them, and they are a browser engine.
 - **Fits:** no. The measured shell above is 2.30 MB on disk, already over
-  the file budget, and 61.52 MB in memory across 7 processes: slightly more
-  than Electron.
+  the file budget, and 61.52 MB in memory across 7 processes: the same
+  weight class as Electron.
 
 ## 6. A bundled browser engine or a managed runtime
 

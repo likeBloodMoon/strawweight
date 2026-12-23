@@ -84,8 +84,9 @@ developer's PC.
 
 An empty Electron window uses about 50 times the memory of Jot and ships at
 about 2,700 times the size. The web view shell looks small on disk and is
-the heaviest in memory, because its seven processes are a browser. onemeg
-counts every process an app starts, so that can't hide.
+as heavy in memory as Electron, because its seven processes are a browser.
+onemeg counts every process an app starts, so that can't hide. The two
+browser-based rows trade places from run to run; both stay near 60 MB.
 
 The baselines are in [`baselines/`](baselines) and are rebuilt and weighed
 on every push.
