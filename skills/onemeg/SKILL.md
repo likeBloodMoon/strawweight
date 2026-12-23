@@ -19,8 +19,9 @@ you met it.
 | Idle CPU | **0.5 %** of one core |
 | Startup | reported, judged only if the human sets a limit |
 
-The memory default is provisional and deliberately loose. The human sets the
-real numbers in `onemeg.json`. You can't change them.
+The memory default sits between what native windows use (1 to 8 MB in this
+project's CI) and what a browser-based window uses (about 60 MB). The human
+sets the real numbers in `onemeg.json`. You can't change them.
 
 **The scale:** a small native program in `scale/` inside this skill's folder.
 Build it once:

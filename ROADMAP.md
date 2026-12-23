@@ -10,10 +10,9 @@
 
 The claims need public numbers behind them.
 
-- **Toolkit baselines.** An empty window in each common desktop toolkit,
-  weighed in CI, as a table in `toolkits.md`. Electron is first; a system
-  web view shell and a managed-runtime window are next. Replace the provisional 10 MB
-  memory default with one backed by that table.
+- **More baselines.** Electron, a WebView2 shell and Windows Forms are
+  weighed in CI now. Next: Tauri, Qt, Flutter, WPF and a self-contained
+  .NET build, each as an empty window.
 - **With and without.** The same prompt given to an agent with and without
   each skill, both results weighed, both scorecards published.
 - **Prebuilt scale.** onemeg binaries attached to releases, so the scale

@@ -15,7 +15,7 @@ agent to the same rule, each with a real scale behind it:
 | Skill | Budget | Scale |
 |---|---|---|
 | **onebar** | Web pages that load on one bar of signal: **100 kB and 10 requests per page**, nothing from other servers | One Node file, no dependencies |
-| **onemeg** | Desktop apps that are shockingly small: **1 MB on disk, a few MB of memory when idle, no idle CPU** | A small native program, no dependencies |
+| **onemeg** | Desktop apps that are shockingly small: **1 MB on disk, under 10 MB of memory when idle, no idle CPU** | A small native program, no dependencies |
 
 The skill tells the agent how to work to a budget. The scale decides whether
 it did. The budget belongs to you: the agent is told it may never raise it.
@@ -62,22 +62,33 @@ over budget: memory
 Both scales exit 0 when everything fits, 1 when something is over, and 2
 when they could not measure, so they drop straight into CI.
 
-## Numbers from CI
+## Jot next to the same window built other ways
 
-These come from this repository's
-[first CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51428480624)
-on GitHub's `windows-latest` machine, weighed by onemeg. Nothing here was
-measured on a developer's PC.
+Jot is the example app that ships with the onemeg skill: a scratchpad that
+loads, edits and saves text. The other rows are an empty window in common
+toolkits and two programs that come with Windows. All of it was weighed by
+onemeg in [one CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51444698931)
+on GitHub's `windows-latest` machine. Nothing here was measured on a
+developer's PC.
 
-| Program | Shipped size | Idle memory | Idle CPU | Time to first idle |
-|---|---|---|---|---|
-| **Jot**, the example app in this repo | 133 KB | **1.24 MB** | 0.0 % | 54 ms |
-| Notepad, as shipped on that machine | 352 KB | 2.06 MB | 0.0 % | 82 ms |
-| Paint, as shipped on that machine | 856 KB | 7.81 MB | 2.5 % | 188 ms |
+![Idle memory: Jot 1.18 MB, Notepad 2.07 MB, Windows Forms 5.15 MB, Paint 7.83 MB, Electron 57.92 MB, WebView2 61.52 MB](assets/memory-comparison.svg)
 
-Jot is the example app that ships with the onemeg skill. An empty Electron
-window is weighed in the same run from the next push on; its row will be
-added when that number exists.
+| Program | Shipped size | Idle memory | Processes |
+|---|---|---|---|
+| **Jot** (native controls) | **133 KB** | **1.18 MB** | 1 |
+| Notepad, as shipped on that machine | 352 KB | 2.07 MB | 1 |
+| Empty Windows Forms window (.NET, runtime not counted) | 177 KB | 5.15 MB | 1 |
+| Paint, as shipped on that machine | 856 KB | 7.83 MB | 1 |
+| Empty Electron window | 358 MB | 57.92 MB | 4 |
+| Empty window hosting the system web view (WebView2) | 2.30 MB | 61.52 MB | 7 |
+
+An empty Electron window uses about 50 times the memory of Jot and ships at
+about 2,700 times the size. The web view shell looks small on disk and is
+the heaviest in memory, because its seven processes are a browser. onemeg
+counts every process an app starts, so that can't hide.
+
+The baselines are in [`baselines/`](baselines) and are rebuilt and weighed
+on every push.
 
 ## Install
 
@@ -162,7 +173,7 @@ Each skill carries a worked example the agent can study.
 - [`skills/onemeg/example-app`](skills/onemeg/example-app): Jot, a scratchpad
   that saves itself, written against the controls Windows already has
   loaded. No dependencies. In CI the Windows build is 133 KB and idles at
-  1.24 MB.
+  1.18 MB.
 
 ## Status
 
@@ -177,9 +188,8 @@ Version 0.1. What has been checked and what hasn't:
   on a Windows machine.
 - Jot: runs on Windows 11 and passes the default budget. Its numbers above
   are from CI.
-- The default memory budget (10 MB) is provisional until toolkit baselines
-  from CI are in. The first one, an empty Electron window, is in
-  [`baselines/`](baselines/electron-empty).
+- The default memory budget (10 MB) is set from the baselines above: native
+  windows pass it, browser-based windows don't.
 
 Numbers in this README were measured in this repository's own tests and CI
 runs. Nothing here is estimated.
