@@ -1,7 +1,11 @@
 target/
 node_modules/
+out/
+bin/
+obj/
 *.log
 .DS_Store
 windows-test-log.txt
 *-scorecard.json
+baselines-table.md
 package-lock.json
