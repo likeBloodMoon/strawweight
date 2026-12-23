@@ -1,0 +1,245 @@
+//! onemeg: a scale for desktop apps. Starts the app, lets it settle, weighs the file,
+//! the idle memory of everything it started and the CPU it burns doing nothing.
+
+mod args;
+mod budget;
+mod report;
+mod sys;
+
+use args::{Args, Command};
+use budget::Measurement;
+use std::collections::BTreeMap;
+use std::io::IsTerminal;
+use std::path::Path;
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+fn main() -> ExitCode {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    match args::parse(&argv) {
+        Ok(Command::Help) => {
+            println!("{}", args::USAGE);
+            ExitCode::SUCCESS
+        }
+        Ok(Command::Version) => {
+            println!("{}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
+        Ok(Command::Weigh(a)) => match weigh(&a) {
+            Ok(pass) => ExitCode::from(if pass { 0 } else { 1 }),
+            Err(msg) => {
+                eprintln!("onemeg: {msg}");
+                ExitCode::from(2)
+            }
+        },
+        Err(msg) => {
+            eprintln!("onemeg: {msg}\n\n{}   (--help for all options)", args::USAGE.lines().next().unwrap_or(""));
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn folder_size(dir: &Path) -> std::io::Result<u64> {
+    let mut total = 0;
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let meta = entry.metadata()?;
+        total += if meta.is_dir() { folder_size(&entry.path())? } else { meta.len() };
+    }
+    Ok(total)
+}
+
+fn shipped_size(a: &Args) -> Result<Option<u64>, String> {
+    if let Some(dir) = &a.ship {
+        if !dir.is_dir() {
+            return Err(format!("--ship: {} is not a folder", dir.display()));
+        }
+        return folder_size(dir).map(Some).map_err(|e| format!("could not read {}: {e}", dir.display()));
+    }
+    match &a.app {
+        Some(app) => match std::fs::metadata(app) {
+            Ok(meta) if meta.is_file() => Ok(Some(meta.len())),
+            Ok(_) => Err(format!("{} is not a file (for an app that ships as a folder, add --ship <folder>)", app.display())),
+            Err(e) => Err(format!("could not find {}: {e}", app.display())),
+        },
+        None => Ok(None),
+    }
+}
+
+fn read_config() -> Result<BTreeMap<String, String>, String> {
+    match std::fs::read_to_string("onemeg.json") {
+        Ok(text) => budget::parse_flat_json(&text).map_err(|e| format!("onemeg.json is not valid: {e}")),
+        Err(_) => Ok(BTreeMap::new()),
+    }
+}
+
+fn median(mut v: Vec<u64>) -> u64 {
+    v.sort_unstable();
+    v[v.len() / 2]
+}
+
+fn weigh(a: &Args) -> Result<bool, String> {
+    let (budget, timing) = args::resolve(a, &read_config()?)?;
+    let mut m = Measurement { file_bytes: shipped_size(a)?, exact: true, ..Default::default() };
+    let mut notes = Vec::new();
+
+    if !a.file_only {
+        measure_running(a, timing, &mut m, &mut notes)?;
+    }
+
+    let verdicts = budget::judge(&m, &budget);
+    if a.json {
+        println!("{}", report::json(&m, &verdicts, &budget, &notes, sys::MEMORY_SOURCE));
+    } else {
+        let color = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
+        println!("{}", report::text(&m, &verdicts, &budget, &notes, color));
+    }
+    Ok(verdicts.iter().all(|v| v.pass))
+}
+
+/// CPU time each process has used so far.
+fn cpu_now(pids: &[u32]) -> BTreeMap<u32, Duration> {
+    sys::stats(pids).into_iter().map(|(pid, s)| (pid, s.cpu)).collect()
+}
+
+fn measure_running(a: &Args, timing: args::Timing, m: &mut Measurement, notes: &mut Vec<String>) -> Result<(), String> {
+    let started = Instant::now();
+    let mut launched = None;
+    let mut tracker = match a.pid {
+        Some(pid) => sys::Tracker::new(pid, 0),
+        None => {
+            let app = a.app.as_ref().expect("checked by the parser");
+            let l = sys::launch(app, &a.app_args).map_err(|e| format!("could not start {}: {e}", app.display()))?;
+            m.startup_ms = l.startup.map(|d| d.as_millis() as u64);
+            let t = sys::Tracker::new(l.child.id(), l.group);
+            launched = Some(l);
+            t
+        }
+    };
+
+    let result = (|| -> Result<(), String> {
+        let refresh = |tracker: &mut sys::Tracker, launched: &mut Option<sys::Launched>| -> Result<(), String> {
+            // One look can miss a family in the instant a launcher hands over to its child,
+            // so only believe "gone" after a few looks in a row.
+            for attempt in 0..5 {
+                let all = sys::procs().map_err(|e| format!("could not list processes: {e}"))?;
+                tracker.update(&all);
+                if !tracker.is_empty() {
+                    break;
+                }
+                if attempt < 4 {
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+            }
+            if tracker.is_empty() {
+                let exit = launched.as_mut().and_then(|l| {
+                    let status = l.child.try_wait().ok().flatten();
+                    status.or_else(|| {
+                        std::thread::sleep(Duration::from_millis(50));
+                        l.child.try_wait().ok().flatten()
+                    })
+                });
+                return Err(match (a.pid, exit) {
+                    (Some(pid), _) => format!("no running process has the id {pid}"),
+                    (None, Some(status)) => format!("the app exited ({status}) after {:.1} s, before it could be weighed. A scale needs it to keep running: start it the way a user would, or pass what it needs after --", started.elapsed().as_secs_f64()),
+                    (None, None) => format!("the app was gone after {:.1} s, before it could be weighed", started.elapsed().as_secs_f64()),
+                });
+            }
+            Ok(())
+        };
+
+        // Let it finish starting up. Poll quickly so short-lived launchers are seen before they leave.
+        let settle = Duration::from_secs_f64(timing.settle);
+        let settle_max = Duration::from_secs_f64(timing.settle_max);
+        let t0 = Instant::now();
+        loop {
+            refresh(&mut tracker, &mut launched)?;
+            if t0.elapsed() >= settle {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100).min(settle.saturating_sub(t0.elapsed())));
+        }
+
+        // A heavy app can still be loading after the minimum wait. Weighing it then would
+        // charge its startup to "idle", so wait until it has gone quiet, within reason.
+        while t0.elapsed() < settle_max {
+            let before = cpu_now(&tracker.pids());
+            let window = Duration::from_secs(1).min(settle_max.saturating_sub(t0.elapsed()));
+            let w0 = Instant::now();
+            std::thread::sleep(window);
+            refresh(&mut tracker, &mut launched)?;
+            let after = cpu_now(&tracker.pids());
+            let used: f64 = after.iter().filter_map(|(pid, end)| before.get(pid).map(|start| end.saturating_sub(*start).as_secs_f64())).sum();
+            let wall = w0.elapsed().as_secs_f64();
+            if wall <= 0.0 || used / wall * 100.0 <= budget::QUIET_CPU_PERCENT {
+                break;
+            }
+            if t0.elapsed() >= settle_max {
+                notes.push(format!("still busy after {:.0} s of waiting; weighed anyway", settle_max.as_secs_f64()));
+            }
+        }
+
+        // Measure.
+        let sample = Duration::from_secs_f64(timing.sample);
+        let s0 = Instant::now();
+        let (mut privates, mut residents) = (Vec::new(), Vec::new());
+        let mut first: BTreeMap<u32, Duration> = BTreeMap::new();
+        let mut last: BTreeMap<u32, Duration> = BTreeMap::new();
+        let (mut first_at, mut last_at) = (None, Instant::now());
+        let mut final_stats = Vec::new();
+        loop {
+            refresh(&mut tracker, &mut launched)?;
+            let stats = sys::stats(&tracker.pids());
+            if !stats.is_empty() {
+                let now = Instant::now();
+                first_at.get_or_insert(now);
+                last_at = now;
+                privates.push(stats.iter().map(|(_, s)| s.private).sum::<u64>());
+                residents.push(stats.iter().map(|(_, s)| s.resident).sum::<u64>());
+                for (pid, s) in &stats {
+                    first.entry(*pid).or_insert(s.cpu);
+                    last.insert(*pid, s.cpu);
+                }
+                final_stats = stats;
+            }
+            if s0.elapsed() >= sample {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250).min(sample.saturating_sub(s0.elapsed())));
+        }
+        if final_stats.is_empty() {
+            return Err("the app's processes could not be read (not allowed, or they exited)".into());
+        }
+
+        m.private = Some(median(privates));
+        m.resident = Some(median(residents));
+        m.peak = Some(final_stats.iter().map(|(_, s)| s.peak).sum());
+        m.committed = final_stats.iter().map(|(_, s)| s.committed).sum::<Option<u64>>();
+        m.exact = final_stats.iter().all(|(_, s)| s.exact);
+        m.process_count = final_stats.len();
+        if let Some(first_at) = first_at {
+            let wall = last_at.duration_since(first_at).as_secs_f64();
+            if wall > 0.0 {
+                let used: f64 = last.iter().map(|(pid, end)| end.saturating_sub(first[pid]).as_secs_f64()).sum();
+                m.cpu_percent = Some(used / wall * 100.0);
+            }
+        }
+        if !m.exact {
+            notes.push("memory is a looser number than usual on this system; treat it as an upper bound".into());
+        }
+        Ok(())
+    })();
+
+    if let Some(mut l) = launched {
+        if a.keep && result.is_ok() {
+            notes.push(format!("left running, process id {}", l.child.id()));
+        } else {
+            for pid in tracker.pids() {
+                sys::terminate(pid);
+            }
+            let _ = l.child.kill();
+            let _ = l.child.wait();
+        }
+    }
+    result
+}

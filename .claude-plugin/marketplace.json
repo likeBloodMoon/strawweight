@@ -1,0 +1,12 @@
+{
+  "name": "strawweight",
+  "description": "onebar and onemeg: hard size and memory budgets for coding agents",
+  "owner": { "name": "likeBloodMoon" },
+  "plugins": [
+    {
+      "name": "strawweight",
+      "source": "./",
+      "description": "Two skills that put your agent's work on a scale: onebar for websites, onemeg for desktop apps."
+    }
+  ]
+}

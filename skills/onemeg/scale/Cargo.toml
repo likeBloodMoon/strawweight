@@ -1,0 +1,17 @@
+[package]
+name = "onemeg"
+version = "0.1.0"
+edition = "2021"
+description = "A scale for desktop apps: file size, idle memory, idle CPU. Fails when the app is over budget."
+license = "MIT"
+repository = "https://github.com/likeBloodMoon/strawweight"
+publish = false
+
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

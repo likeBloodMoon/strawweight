@@ -1,0 +1,174 @@
+//! Windows: one system call returns every process with its parent, memory and CPU time.
+//! It is the same table Task Manager reads, so the numbers agree with it.
+
+use super::{Proc, Stat};
+use std::ffi::c_void;
+use std::io;
+use std::os::windows::io::AsRawHandle;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+#[repr(C)]
+struct UnicodeString {
+    length: u16,
+    maximum_length: u16,
+    buffer: *mut u16,
+}
+
+/// SYSTEM_PROCESS_INFORMATION, up to the last field the scale reads.
+#[repr(C)]
+struct ProcessInfo {
+    next_entry_offset: u32,
+    number_of_threads: u32,
+    working_set_private_size: i64,
+    hard_fault_count: u32,
+    number_of_threads_high_watermark: u32,
+    cycle_time: u64,
+    create_time: i64,
+    user_time: i64,
+    kernel_time: i64,
+    image_name: UnicodeString,
+    base_priority: i32,
+    unique_process_id: usize,
+    inherited_from_unique_process_id: usize,
+    handle_count: u32,
+    session_id: u32,
+    unique_process_key: usize,
+    peak_virtual_size: usize,
+    virtual_size: usize,
+    page_fault_count: u32,
+    peak_working_set_size: usize,
+    working_set_size: usize,
+    quota_peak_paged_pool_usage: usize,
+    quota_paged_pool_usage: usize,
+    quota_peak_non_paged_pool_usage: usize,
+    quota_non_paged_pool_usage: usize,
+    pagefile_usage: usize,
+    peak_pagefile_usage: usize,
+    private_page_count: usize,
+}
+
+const SYSTEM_PROCESS_INFORMATION: u32 = 5;
+const STATUS_INFO_LENGTH_MISMATCH: i32 = 0xC000_0004_u32 as i32;
+const PROCESS_TERMINATE: u32 = 0x0001;
+
+#[link(name = "ntdll")]
+extern "system" {
+    fn NtQuerySystemInformation(class: u32, buffer: *mut c_void, length: u32, returned: *mut u32) -> i32;
+}
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
+    fn TerminateProcess(process: *mut c_void, exit_code: u32) -> i32;
+    fn CloseHandle(handle: *mut c_void) -> i32;
+}
+
+#[link(name = "user32")]
+extern "system" {
+    fn WaitForInputIdle(process: *mut c_void, milliseconds: u32) -> u32;
+}
+
+struct Row {
+    pid: u32,
+    ppid: u32,
+    stat: Stat,
+}
+
+fn table() -> io::Result<Vec<Row>> {
+    // u64 storage keeps every entry aligned for the struct above.
+    let mut buf: Vec<u64> = vec![0; 64 * 1024];
+    loop {
+        let mut needed = 0u32;
+        let bytes = (buf.len() * 8) as u32;
+        let status = unsafe { NtQuerySystemInformation(SYSTEM_PROCESS_INFORMATION, buf.as_mut_ptr().cast(), bytes, &mut needed) };
+        if status == STATUS_INFO_LENGTH_MISMATCH {
+            let want = (needed as usize).max(buf.len() * 8) + 256 * 1024;
+            buf = vec![0; want / 8 + 1];
+            continue;
+        }
+        if status < 0 {
+            return Err(io::Error::new(io::ErrorKind::Other, format!("the system would not list processes (status {status:#x})")));
+        }
+        break;
+    }
+    let base = buf.as_ptr().cast::<u8>();
+    let limit = buf.len() * 8;
+    let mut rows = Vec::new();
+    let mut offset = 0usize;
+    loop {
+        if offset + std::mem::size_of::<ProcessInfo>() > limit {
+            break;
+        }
+        // SAFETY: the system filled the buffer with entries of at least this layout,
+        // each starting at an 8-byte boundary, and `offset` stays inside the buffer.
+        let info = unsafe { &*base.add(offset).cast::<ProcessInfo>() };
+        let private_ws = info.working_set_private_size.max(0) as u64;
+        let commit = info.private_page_count as u64;
+        let ticks = (info.user_time.max(0) + info.kernel_time.max(0)) as u64; // 100 ns each
+        rows.push(Row {
+            pid: info.unique_process_id as u32,
+            ppid: info.inherited_from_unique_process_id as u32,
+            stat: Stat {
+                private: if private_ws > 0 { private_ws } else { commit },
+                resident: info.working_set_size as u64,
+                peak: info.peak_working_set_size as u64,
+                committed: Some(commit),
+                exact: private_ws > 0,
+                cpu: Duration::from_nanos(ticks * 100),
+            },
+        });
+        if info.next_entry_offset == 0 {
+            break;
+        }
+        offset += info.next_entry_offset as usize;
+    }
+    // If this program cannot find itself, the table was not read the way it is laid out,
+    // and every number in it would be wrong.
+    if !rows.iter().any(|r| r.pid == std::process::id()) {
+        return Err(io::Error::new(io::ErrorKind::Other, "the process list could not be read on this version of Windows"));
+    }
+    Ok(rows)
+}
+
+pub fn procs() -> io::Result<Vec<Proc>> {
+    // Process 0 is the idle process; it is nobody's parent and nobody's child.
+    Ok(table()?.into_iter().filter(|r| r.pid != 0).map(|r| Proc { pid: r.pid, ppid: r.ppid, group: 0 }).collect())
+}
+
+pub fn stats(pids: &[u32]) -> Vec<(u32, Stat)> {
+    match table() {
+        Ok(rows) => rows.into_iter().filter(|r| pids.contains(&r.pid)).map(|r| (r.pid, r.stat)).collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
+pub struct Launched {
+    pub child: Child,
+    pub group: u32,
+    pub startup: Option<Duration>,
+}
+
+/// Start the app and time how long it takes until its window is waiting for input.
+pub fn launch(app: &Path, args: &[String]) -> io::Result<Launched> {
+    let started = Instant::now();
+    let child = Command::new(app).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+    // Returns 0 once a windowed app is idle; anything else means no window (a console
+    // program), a timeout or an error, and then there is no startup time to report.
+    let waited = unsafe { WaitForInputIdle(child.as_raw_handle().cast(), 15_000) };
+    let startup = if waited == 0 { Some(started.elapsed()) } else { None };
+    Ok(Launched { child, group: 0, startup })
+}
+
+pub fn terminate(pid: u32) {
+    unsafe {
+        let handle = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if !handle.is_null() {
+            TerminateProcess(handle, 1);
+            CloseHandle(handle);
+        }
+    }
+}
+
+pub const MEMORY_SOURCE: &str = "private working set, the Memory column in Task Manager";

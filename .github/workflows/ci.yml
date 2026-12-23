@@ -1,0 +1,77 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  onebar:
+    name: onebar (page-weight scale)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Weigh the example site
+        run: |
+          node skills/onebar/scripts/weigh.mjs skills/onebar/example-site --verbose --no-color | tee scorecard.txt
+          { echo '### onebar: example site'; echo '```'; cat scorecard.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  onemeg-linux:
+    name: onemeg scale (Linux)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: skills/onemeg/scale
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test
+      - run: cargo build --release
+      - name: The scale weighs itself
+        run: |
+          ./target/release/onemeg weigh target/release/onemeg --file-only | tee scorecard.txt
+          { echo '### onemeg: the scale itself (Linux build)'; echo '```'; cat scorecard.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  onemeg-windows:
+    name: onemeg scale and example app (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test and build the scale
+        run: |
+          cargo test --manifest-path skills/onemeg/scale/Cargo.toml
+          cargo build --release --manifest-path skills/onemeg/scale/Cargo.toml
+      - name: Build the example app
+        run: cargo build --release --manifest-path skills/onemeg/example-app/Cargo.toml
+      - name: Weigh the example app
+        shell: bash
+        run: |
+          scale=skills/onemeg/scale/target/release/onemeg.exe
+          app=skills/onemeg/example-app/target/release/jot.exe
+          set +e
+          NO_COLOR=1 "$scale" weigh "$app" | tee scorecard.txt
+          code=${PIPESTATUS[0]}
+          "$scale" weigh "$app" --json > jot-scorecard.json
+          set -e
+          { echo '### onemeg: example app (Jot) on Windows'; echo '```'; cat scorecard.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      - name: For comparison, programs that come with Windows
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          scale=skills/onemeg/scale/target/release/onemeg.exe
+          for app in notepad.exe mspaint.exe; do
+            path="$SYSTEMROOT/System32/$app"
+            [ -f "$path" ] || continue
+            { echo "### onemeg: $app (comes with this Windows image)"; echo '```'; NO_COLOR=1 "$scale" weigh "$path" --max-file 1gb --max-memory 1gb --max-cpu 100 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-scorecards
+          path: |
+            scorecard.txt
+            jot-scorecard.json

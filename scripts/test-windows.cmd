@@ -1,0 +1,50 @@
+@echo off
+rem Builds and tests everything on Windows, weighs the example app, and writes
+rem what happened to windows-test-log.txt in the repository folder.
+rem The example app's window opens for a few seconds while it is weighed.
+setlocal
+cd /d "%~dp0.."
+set "LOG=%CD%\windows-test-log.txt"
+set "SCALE=skills\onemeg\scale\target\release\onemeg.exe"
+set "JOT=skills\onemeg\example-app\target\release\jot.exe"
+set NO_COLOR=1
+
+echo strawweight Windows check > "%LOG%"
+ver >> "%LOG%"
+
+call :step "Rust toolchain" cargo --version
+if errorlevel 1 (
+  echo Rust was not found. Install it from https://rustup.rs and run this again. >> "%LOG%"
+  echo Rust was not found. See %LOG%
+  goto :done
+)
+call :step "Scale: tests" cargo test --manifest-path skills\onemeg\scale\Cargo.toml
+call :step "Scale: release build" cargo build --release --manifest-path skills\onemeg\scale\Cargo.toml
+call :step "Jot: release build" cargo build --release --manifest-path skills\onemeg\example-app\Cargo.toml
+call :step "The scale weighs its own file" %SCALE% weigh %SCALE% --file-only
+call :step "The scale weighs Jot" %SCALE% weigh %JOT%
+call :step "The scale weighs Jot again, as JSON" %SCALE% weigh %JOT% --json
+call :step "For comparison: Notepad" %SCALE% weigh %SystemRoot%\System32\notepad.exe --max-memory 1gb --max-cpu 100
+
+where node >nul 2>&1
+if errorlevel 1 (
+  echo ===== Node was not found, onebar steps skipped >> "%LOG%"
+  goto :done
+)
+call :step "Node version" node --version
+call :step "onebar: tests" node --test tests/onebar/static.test.mjs tests/onebar/cli.test.mjs tests/onebar/url.test.mjs tests/onebar/example.test.mjs
+call :step "onebar weighs the example site" node skills\onebar\scripts\weigh.mjs skills\onebar\example-site
+
+:done
+echo ===== ALL STEPS FINISHED >> "%LOG%"
+echo.
+echo Finished. The results are in %LOG%
+timeout /t 5 >nul
+goto :eof
+
+:step
+echo ===== %~1 >> "%LOG%"
+echo %~1 ...
+%2 %3 %4 %5 %6 %7 %8 %9 >> "%LOG%" 2>&1
+echo [exit code %errorlevel%] >> "%LOG%"
+exit /b %errorlevel%
