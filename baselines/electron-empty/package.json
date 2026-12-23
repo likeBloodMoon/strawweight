@@ -1,0 +1,10 @@
+{
+  "name": "baseline-electron-empty",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An empty Electron window, for weighing. Not part of the skills.",
+  "main": "main.js",
+  "devDependencies": {
+    "electron": "45.8.2"
+  }
+}

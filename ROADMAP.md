@@ -10,11 +10,9 @@
 
 The claims need public numbers behind them.
 
-- **Jot's numbers, in public.** Publish Jot's size, memory and startup time
-  from the Windows CI run, next to the same reading for programs that come
-  with Windows.
 - **Toolkit baselines.** An empty window in each common desktop toolkit,
-  weighed in CI, as a table in `toolkits.md`. Replace the provisional 10 MB
+  weighed in CI, as a table in `toolkits.md`. Electron is first; a system
+  web view shell and a managed-runtime window are next. Replace the provisional 10 MB
   memory default with one backed by that table.
 - **With and without.** The same prompt given to an agent with and without
   each skill, both results weighed, both scorecards published.

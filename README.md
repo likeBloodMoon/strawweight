@@ -62,6 +62,23 @@ over budget: memory
 Both scales exit 0 when everything fits, 1 when something is over, and 2
 when they could not measure, so they drop straight into CI.
 
+## Numbers from CI
+
+These come from this repository's
+[first CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51428480624)
+on GitHub's `windows-latest` machine, weighed by onemeg. Nothing here was
+measured on a developer's PC.
+
+| Program | Shipped size | Idle memory | Idle CPU | Time to first idle |
+|---|---|---|---|---|
+| **Jot**, the example app in this repo | 133 KB | **1.24 MB** | 0.0 % | 54 ms |
+| Notepad, as shipped on that machine | 352 KB | 2.06 MB | 0.0 % | 82 ms |
+| Paint, as shipped on that machine | 856 KB | 7.81 MB | 2.5 % | 188 ms |
+
+Jot is the example app that ships with the onemeg skill. An empty Electron
+window is weighed in the same run from the next push on; its row will be
+added when that number exists.
+
 ## Install
 
 **Claude Code**
@@ -144,8 +161,8 @@ Each skill carries a worked example the agent can study.
   and a little script. Each page weighs about 22 kB and makes 4 requests.
 - [`skills/onemeg/example-app`](skills/onemeg/example-app): Jot, a scratchpad
   that saves itself, written against the controls Windows already has
-  loaded. No dependencies. Cross-compiled with the GNU toolchain it is
-  259 KB; CI reports the size of the standard Windows build.
+  loaded. No dependencies. In CI the Windows build is 133 KB and idles at
+  1.24 MB.
 
 ## Status
 
@@ -158,13 +175,14 @@ Version 0.1. What has been checked and what hasn't:
   exit early.
 - onemeg scale on Windows: its tests pass on Windows 11, and they run in CI
   on a Windows machine.
-- Jot: runs on Windows 11 and passes the default budget. Its memory number
-  will be published from CI, not from a developer's machine.
+- Jot: runs on Windows 11 and passes the default budget. Its numbers above
+  are from CI.
 - The default memory budget (10 MB) is provisional until toolkit baselines
-  from CI are in.
+  from CI are in. The first one, an empty Electron window, is in
+  [`baselines/`](baselines/electron-empty).
 
-Numbers in this README were measured in this repository's own builds and
-tests. Nothing here is estimated.
+Numbers in this README were measured in this repository's own tests and CI
+runs. Nothing here is estimated.
 
 See [ROADMAP.md](ROADMAP.md) for what's next.
 
