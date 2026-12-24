@@ -6,17 +6,20 @@ heaviest.
 ## Measured
 
 The same window built four ways, plus two programs that ship with Windows,
-weighed by onemeg in [one CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51444698931)
-on GitHub's `windows-latest` machine:
+weighed by onemeg:
 
+<!-- comparison:start -->
 | Program | Shipped size | Idle memory | Processes |
 |---|---|---|---|
-| Jot, the example app (native controls) | 133 KB | 1.18 MB | 1 |
+| **Jot (native controls)** | **133 KB** | **1.26 MB** | 1 |
 | Notepad, as shipped on that machine | 352 KB | 2.07 MB | 1 |
-| Empty Windows Forms window (.NET, runtime not counted) | 177 KB | 5.15 MB | 1 |
-| Paint, as shipped on that machine | 856 KB | 7.83 MB | 1 |
-| Empty Electron window | 358 MB | 57.92 MB | 4 |
-| Empty window hosting the system web view (WebView2) | 2.30 MB | 61.52 MB | 7 |
+| Empty Windows Forms window (.NET, runtime not counted) | 177 KB | 5.05 MB | 1 |
+| Paint, as shipped on that machine | 856 KB | 7.85 MB | 1 |
+| Empty Electron window | 358 MB | 60.46 MB | 4 |
+| Empty window hosting the system web view (WebView2) | 2.32 MB | 62.21 MB | 7 |
+
+From [one CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51685207178) on GitHub's `windows-latest` machine.
+<!-- comparison:end -->
 
 Everything that draws with the system's own controls is under 10 MB.
 Everything that brings a browser engine is near 60 MB before it shows
@@ -75,17 +78,17 @@ The app is a small native shell around the web view the system provides
 - **The trap:** the shell's file is small, so it looks light. The web view
   runs as several processes of its own. They are started by the app, so the
   scale counts them, and they are a browser engine.
-- **Fits:** no. The measured shell above is 2.30 MB on disk, already over
-  the file budget, and 61.52 MB in memory across 7 processes: the same
-  weight class as Electron.
+- **Fits:** no. The measured shell in the table is already over the file
+  budget on disk and about 60 MB in memory across several processes: the
+  same weight class as Electron.
 
 ## 6. A bundled browser engine or a managed runtime
 
 Shipping a browser with the app, or a self-contained build of a managed
 runtime.
 
-- **Fits:** neither budget. The empty Electron window above ships at
-  358 MB and idles at 57.92 MB. Out before the first line.
+- **Fits:** neither budget. The empty Electron window in the table ships at
+  hundreds of megabytes and idles near 60 MB. Out before the first line.
 
 ## What decides it
 
@@ -107,8 +110,8 @@ The language matters less than what gets linked.
   and to memory. Weigh a hello-window.
 - **C# and other managed languages:** fine when the runtime is already on
   the machine and you are allowed to rely on it; that is a deployment
-  decision for the human. The empty Windows Forms window above is 177 KB
-  and 5.15 MB that way. Self-contained builds carry the runtime and do not
-  fit the file budget.
+  decision for the human. The empty Windows Forms window in the table is
+  built that way: small on disk, a few megabytes in memory. Self-contained
+  builds carry the runtime and do not fit the file budget.
 - **Scripting languages with a bundled interpreter:** the interpreter is
   the app's size.

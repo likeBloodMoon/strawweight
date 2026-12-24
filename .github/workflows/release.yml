@@ -1,0 +1,36 @@
+name: release
+
+# Pushing a tag like v0.1.0 builds the onemeg scale for Windows and Linux and
+# attaches both to a GitHub release, so the scale can be used without Rust.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  scale:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            built: skills/onemeg/scale/target/release/onemeg.exe
+            asset: onemeg-windows-x64.exe
+          - os: ubuntu-latest
+            built: skills/onemeg/scale/target/release/onemeg
+            asset: onemeg-linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo test --manifest-path skills/onemeg/scale/Cargo.toml
+      - run: cargo build --release --manifest-path skills/onemeg/scale/Cargo.toml
+      - name: Attach to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cp "${{ matrix.built }}" "${{ matrix.asset }}"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --generate-notes || true
+          gh release upload "$TAG" "${{ matrix.asset }}" --clobber

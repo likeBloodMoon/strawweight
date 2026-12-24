@@ -1,95 +1,104 @@
-# strawweight
+<p align="center">
+  <img src="assets/hero.svg" width="100%" alt="strawweight: give your coding agent a hard budget and a scale. Over budget, the build fails. onebar: web pages under 100 kB. onemeg: desktop apps under 1 MB.">
+</p>
 
-**Give your coding agent a hard budget and a scale. Over budget, the build fails.**
+<p align="center">
+  <a href="https://github.com/likeBloodMoon/strawweight/actions/workflows/ci.yml"><img src="https://github.com/likeBloodMoon/strawweight/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue" alt="MIT licence"></a>
+  <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
+</p>
 
-Coding agents build heavy by default. Ask for a landing page and you tend to get a
-framework, three fonts and a megabyte of JavaScript. Ask for a small desktop
-tool and you tend to get a browser wrapped in a window. Nothing stops them, because
-nothing is measuring.
+Coding agents build heavy by default. Ask for a landing page and you tend to
+get a framework, three fonts and a megabyte of JavaScript. Ask for a small
+desktop tool and you tend to get a browser wrapped in a window. Nothing stops
+them, because nothing is measuring.
 
-Strawweight is the lightest weight class in boxing, and to fight in it you
-have to make weight. This repository is two
-[agent skills](https://github.com/agentskills/agentskills) that hold your
-agent to the same rule, each with a real scale behind it:
+**strawweight is two [agent skills](https://github.com/agentskills/agentskills),
+each with a real scale behind it.** The skill tells the agent how to work to
+a budget. The scale weighs the result and fails the build when it is over.
 
-| Skill | Budget | Scale |
+<!-- headline:start -->
+Jot, the example app in this repo, idles at **1.26 MB**. An empty Electron window idles at **60.46 MB**.
+<!-- headline:end -->
+
+<p align="center">
+  <img src="assets/memory-comparison.svg" width="760" alt="Bar chart of idle memory: Jot is the smallest bar, Notepad, Windows Forms and Paint are small, Electron and WebView2 are about fifty times longer.">
+</p>
+
+## The two skills
+
+| | Budget | Scale |
 |---|---|---|
 | **onebar** | Web pages that load on one bar of signal: **100 kB and 10 requests per page**, nothing from other servers | One Node file, no dependencies |
 | **onemeg** | Desktop apps that are shockingly small: **1 MB on disk, under 10 MB of memory when idle, no idle CPU** | A small native program, no dependencies |
 
-The skill tells the agent how to work to a budget. The scale decides whether
-it did. The budget belongs to you: the agent is told it may never raise it.
+## How it works
 
-## What it looks like
+1. **You own the budget.** The defaults above apply until you put your own
+   numbers in `onebar.json` or `onemeg.json`. The agent is told it may never
+   raise them, add exceptions or look for a way round.
+2. **The agent builds to it.** Each skill is a short set of instructions and
+   a worked example: plan the weight before writing code, weigh after every
+   change that could add some, fix the heaviest thing first.
+3. **The scale has the last word.** It exits 0 when everything fits, 1 when
+   something is over and 2 when it could not measure, so it drops straight
+   into CI.
 
-onebar weighing the example site in this repository:
+## What the scale says
+
+<p align="center"><img src="assets/scorecards/onebar-pass.svg" width="780" alt="onebar scorecard for the example site: three pages at about 22 kB each, all under the 100 kB budget."></p>
+
+<p align="center"><img src="assets/scorecards/onebar-over.svg" width="780" alt="onebar scorecard for a test page with a 412 kB image, a 96 kB script and a 48 kB stylesheet: 556 kB, over the 100 kB budget."></p>
+
+<p align="center"><img src="assets/scorecards/onemeg-jot.svg" width="780" alt="onemeg scorecard for Jot on Windows: file, memory and idle CPU all pass."></p>
+
+<p align="center"><img src="assets/scorecards/onemeg-electron.svg" width="780" alt="onemeg scorecard for an empty Electron window on Windows, judged against the default budget."></p>
+
+The second card is a test page that carries a 412 kB image, a 96 kB script
+and a 48 kB stylesheet. The other three are real programs: the example site
+and example app in this repository, and an empty Electron window, the last
+two weighed on GitHub's Windows machine.
+
+In a terminal the same scorecard prints as plain text:
 
 ```
 onebar · budget 100.0 kB per page · 10 requests · text as gzip
 
-  PASS  /find-us.html    22.2 kB  ████░░░░░░░░░░░░░░░░    4 req
-  PASS  /index.html      22.9 kB  █████░░░░░░░░░░░░░░░    4 req
-  PASS  /menu.html       22.1 kB  ████░░░░░░░░░░░░░░░░    4 req
+  PASS  /find-us.html    22.2 kB  [####................]   4 req
+  PASS  /index.html      22.9 kB  [#####...............]   4 req
+  PASS  /menu.html       22.1 kB  [####................]   4 req
 
 3 pages, all under budget
 ```
-
-And a page that didn't make it:
-
-```
-  OVER  /index.html   150.0 kB  ████████████████████▶   2 req
-           150.0 kB  /big.webp
-               20 B  /index.html
-        ✗ 150.0 kB is 50.0 kB over the 100.0 kB budget
-
-1 of 1 page over budget
-```
-
-onemeg weighing a test program that holds 20 MB of memory and does nothing:
-
-```
-onemeg · budget: file 1.00 MB · memory 10.00 MB · idle CPU 0.5 %
-
-  PASS  file          16 KB  ░░░░░░░░░░░░░░░░░░░░   of 1.00 MB
-  OVER  memory     20.14 MB  ████████████████████▶  of 10.00 MB
-  PASS  idle CPU      0.0 %  ░░░░░░░░░░░░░░░░░░░░   of 0.5 %
-
-        1 process · 21.48 MB in RAM counting shared libraries · peak 21.48 MB
-
-over budget: memory
-```
-
-Both scales exit 0 when everything fits, 1 when something is over, and 2
-when they could not measure, so they drop straight into CI.
 
 ## Jot next to the same window built other ways
 
 Jot is the example app that ships with the onemeg skill: a scratchpad that
 loads, edits and saves text. The other rows are an empty window in common
-toolkits and two programs that come with Windows. All of it was weighed by
-onemeg in [one CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51444698931)
-on GitHub's `windows-latest` machine. Nothing here was measured on a
-developer's PC.
+toolkits and two programs that come with Windows. Nothing here was measured
+on a developer's PC.
 
-![Idle memory: Jot 1.18 MB, Notepad 2.07 MB, Windows Forms 5.15 MB, Paint 7.83 MB, Electron 57.92 MB, WebView2 61.52 MB](assets/memory-comparison.svg)
-
+<!-- comparison:start -->
 | Program | Shipped size | Idle memory | Processes |
 |---|---|---|---|
-| **Jot** (native controls) | **133 KB** | **1.18 MB** | 1 |
+| **Jot (native controls)** | **133 KB** | **1.26 MB** | 1 |
 | Notepad, as shipped on that machine | 352 KB | 2.07 MB | 1 |
-| Empty Windows Forms window (.NET, runtime not counted) | 177 KB | 5.15 MB | 1 |
-| Paint, as shipped on that machine | 856 KB | 7.83 MB | 1 |
-| Empty Electron window | 358 MB | 57.92 MB | 4 |
-| Empty window hosting the system web view (WebView2) | 2.30 MB | 61.52 MB | 7 |
+| Empty Windows Forms window (.NET, runtime not counted) | 177 KB | 5.05 MB | 1 |
+| Paint, as shipped on that machine | 856 KB | 7.85 MB | 1 |
+| Empty Electron window | 358 MB | 60.46 MB | 4 |
+| Empty window hosting the system web view (WebView2) | 2.32 MB | 62.21 MB | 7 |
 
-An empty Electron window uses about 50 times the memory of Jot and ships at
-about 2,700 times the size. The web view shell looks small on disk and is
-as heavy in memory as Electron, because its seven processes are a browser.
-onemeg counts every process an app starts, so that can't hide. The two
-browser-based rows trade places from run to run; both stay near 60 MB.
+An empty Electron window uses about 48 times the memory of Jot and ships at
+about 2,800 times the size. The web view shell is 2.32 MB on disk and
+62.21 MB in memory across 7 processes, because those processes are a
+browser. onemeg counts every process an app starts, so that can't hide.
 
-The baselines are in [`baselines/`](baselines) and are rebuilt and weighed
-on every push.
+Measured in [this CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51685207178) on GitHub's `windows-latest` machine.
+<!-- comparison:end -->
+
+The two browser-based rows trade places from run to run; both stay near
+60 MB. The baselines are in [`baselines/`](baselines) and are rebuilt and
+weighed on every change.
 
 ## Install
 
@@ -131,10 +140,7 @@ skills/onemeg/scale/target/release/onemeg weigh path/to/app.exe
 
 `--json` on either gives a machine-readable report. `--help` lists the rest.
 
-## Setting the budget
-
-The defaults are a starting point. Put your own numbers in a file the agent
-is told not to touch:
+## Set your own budget
 
 `onebar.json`
 
@@ -148,7 +154,7 @@ is told not to touch:
 { "maxFile": "1mb", "maxMemory": "10mb", "maxCpu": 0.5 }
 ```
 
-## How the numbers are taken
+## What gets counted
 
 **onebar** reads each built HTML page and follows what a browser would
 request on first load: stylesheets, their imports and fonts, scripts and
@@ -158,44 +164,44 @@ a 360 px wide, 2x phone. Lazy-loaded images are listed but not counted.
 Requests to other servers fail the page by default.
 [Full detail](skills/onebar/references/how-weight-is-counted.md).
 
-**onemeg** starts the app, waits for it to settle, then samples for a few
-seconds while nobody touches it. Memory is private memory in RAM, the number
-Task Manager shows, summed over every process the app started, so a web view
-or helper process can't hide. It runs on Windows and Linux.
+**onemeg** starts the app, waits until it has gone quiet, then samples for
+a few seconds while nobody touches it. Memory is private memory in RAM, the
+number Task Manager shows, summed over every process the app started, so a
+web view or helper process can't hide. It runs on Windows and Linux.
 [Full detail](skills/onemeg/references/measuring.md).
 
 ## The examples
 
 Each skill carries a worked example the agent can study.
 
-- [`skills/onebar/example-site`](skills/onebar/example-site): a three-page
-  site for a made-up espresso bar, with a web font, illustration, dark mode
-  and a little script. Each page weighs about 22 kB and makes 4 requests.
-- [`skills/onemeg/example-app`](skills/onemeg/example-app): Jot, a scratchpad
-  that saves itself, written against the controls Windows already has
-  loaded. No dependencies. In CI the Windows build is 133 KB and idles at
-  1.18 MB.
+<p align="center"><img src="assets/example-site.jpg" width="780" alt="The example site: a page for a made-up espresso bar with a large serif headline and an illustrated mountain valley at dusk."></p>
+
+- [`skills/onebar/example-site`](skills/onebar/example-site): three pages
+  for a made-up espresso bar, with a web font, illustration, dark mode and a
+  little script. Each page weighs about 22 kB and makes 4 requests. The
+  screenshot above is heavier than the page it shows.
+- [`skills/onemeg/example-app`](skills/onemeg/example-app): Jot, a
+  scratchpad that saves itself, written against the controls Windows
+  already has loaded. One source file, no dependencies.
+
+## Why "strawweight"
+
+It is the lightest weight class in boxing, and to fight in it you have to
+make weight. The weigh-in is not a suggestion.
 
 ## Status
 
-Version 0.1. What has been checked and what hasn't:
+Version 0.1.
 
-- onebar: 32 tests pass, covering folder mode, live-URL mode and the
-  command line.
-- onemeg scale on Linux: 37 tests pass, including end-to-end runs against
-  programs that hold memory, burn CPU, start children, warm up slowly and
-  exit early.
-- onemeg scale on Windows: its tests pass on Windows 11, and they run in CI
-  on a Windows machine.
-- Jot: runs on Windows 11 and passes the default budget. Its numbers above
-  are from CI.
-- The default memory budget (10 MB) is set from the baselines above: native
-  windows pass it, browser-based windows don't.
+- onebar: 32 tests, covering folder mode, live-URL mode and the command
+  line.
+- onemeg scale: 37 tests on Linux, plus Windows tests that run in CI on a
+  Windows machine.
+- Every number in this README was measured in this repository's own tests
+  and CI runs. Nothing is estimated.
 
-Numbers in this README were measured in this repository's own tests and CI
-runs. Nothing here is estimated.
-
-See [ROADMAP.md](ROADMAP.md) for what's next.
+What's next is in [ROADMAP.md](ROADMAP.md). How to help is in
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 272" width="820" height="272" role="img" aria-label="onebar weighing a page that brought too much. 1 of 1 page over budget">
+<style>
+text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-size:14px}
+.cap{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;font-weight:600;fill:#e6edf3}
+.txt{fill:#e6edf3}.dim{fill:#8b949e}.b{font-weight:700}.pill{font-size:12px;font-weight:700}
+.ok{fill:#3fb950}.bad{fill:#ff7b72}.okbg{fill:#12261e}.badbg{fill:#3c1618}
+.track{fill:#21262d}.okfill{fill:#3fb950}.badfill{fill:#f85149}
+</style>
+<rect width="820" height="272" rx="12" fill="#0d1117"/>
+<rect x=".5" y=".5" width="819" height="271" rx="11.5" fill="none" stroke="#30363d"/>
+<text x="28" y="32" class="cap">onebar weighing a page that brought too much</text>
+<text x="28" y="60" class="dim">onebar · budget 100.0 kB per page · 10 requests · text as gzip</text>
+<rect x="28" y="91" width="52" height="22" rx="5" class="badbg"/>
+<text x="54" y="107" class="bad pill" text-anchor="middle">OVER</text>
+<text x="92" y="107" class="txt">/index.html</text>
+<text x="372" y="107" class="txt b" text-anchor="end">556.1 kB</text>
+<rect x="392" y="96" width="230" height="12" rx="6" class="track"/>
+<rect x="392" y="96" width="230.0" height="12" rx="6" class="badfill"/>
+<path d="M626 95l9 7-9 7z" class="badfill"/>
+<text x="640" y="107" class="dim">4 req</text>
+<text x="168" y="128" class="dim" text-anchor="end">412.0 kB</text>
+<text x="182" y="128" class="dim">/img/hero.jpg</text>
+<text x="168" y="150" class="dim" text-anchor="end">96.0 kB</text>
+<text x="182" y="150" class="dim">/js/bundle.js</text>
+<text x="168" y="172" class="dim" text-anchor="end">48.0 kB</text>
+<text x="182" y="172" class="dim">/css/framework.css</text>
+<text x="168" y="194" class="dim" text-anchor="end">134 B</text>
+<text x="182" y="194" class="dim">/index.html</text>
+<text x="92" y="216" class="bad">x 556.1 kB is 456.1 kB over the 100.0 kB budget</text>
+<text x="28" y="248" class="bad b">1 of 1 page over budget</text>
+</svg>

@@ -15,8 +15,9 @@ The claims need public numbers behind them.
   .NET build, each as an empty window.
 - **With and without.** The same prompt given to an agent with and without
   each skill, both results weighed, both scorecards published.
-- **Prebuilt scale.** onemeg binaries attached to releases, so the scale
-  doesn't need a Rust toolchain.
+- **First release.** The release workflow is in place: tagging `v0.1.0`
+  attaches the onemeg scale for Windows and Linux, so it can be used
+  without a Rust toolchain.
 - **`npx onebar`.** Publish the page-weight scale to npm.
 
 ## 0.3 — reach

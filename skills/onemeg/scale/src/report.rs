@@ -11,7 +11,8 @@ pub fn text(m: &Measurement, verdicts: &[Verdict], b: &Budget, notes: &[String],
     out.push_str(&format!("{} {}\n\n", paint("1", "onemeg"), paint("2", &head)));
     for v in verdicts {
         let filled = ((v.ratio * CELLS as f64).round() as usize).min(CELLS);
-        let bar = format!("{}{}{}", "█".repeat(filled), "░".repeat(CELLS - filled), if v.ratio > 1.0 { "▶" } else { " " });
+        // Plain characters only: block glyphs come out uneven in many fonts and on the web.
+        let bar = format!("[{}{}{}", "#".repeat(filled), ".".repeat(CELLS - filled), if v.ratio > 1.0 { ">" } else { "]" });
         let (word, code) = if v.pass { ("PASS", "32") } else { ("OVER", "31") };
         out.push_str(&format!("  {}  {:<9} {:>9}  {}  of {}\n", paint(code, word), v.metric, v.value, paint(code, &bar), v.limit));
     }

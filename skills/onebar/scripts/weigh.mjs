@@ -627,7 +627,8 @@ export function renderScorecard(report, { verbose = false, color = false, option
   for (const p of report.pages) {
     const ratio = p.bytes / p.budget;
     const filled = Math.min(CELLS, Math.round(ratio * CELLS));
-    const bar = '█'.repeat(filled) + '░'.repeat(CELLS - filled) + (ratio > 1 ? '▶' : ' ');
+    // Plain characters only: block glyphs come out uneven in many fonts and on the web.
+    const bar = `[${'#'.repeat(filled)}${'.'.repeat(CELLS - filled)}${ratio > 1 ? '>' : ']'}`;
     const verdict = p.pass ? green('PASS') : red('OVER');
     const name = p.page.length > width ? `…${p.page.slice(-(width - 1))}` : p.page.padEnd(width);
     lines.push(`  ${verdict}  ${name}  ${formatSize(p.bytes).padStart(9)}  ${p.pass ? green(bar) : red(bar)} ${String(p.requests).padStart(3)} req`);
@@ -640,7 +641,7 @@ export function renderScorecard(report, { verbose = false, color = false, option
     }
     for (const x of p.problems) {
       const serious = x.type !== 'external' || options.external === 'fail';
-      lines.push(`        ${serious ? red('✗') : dim('!')} ${x.detail}`);
+      lines.push(`        ${serious ? red('x') : dim('!')} ${x.detail}`);
     }
     if (verbose && p.deferred.length) {
       for (const d of p.deferred) lines.push(dim(`          deferred, not counted: ${d.path}${d.bytes == null ? '' : ` (${formatSize(d.bytes)})`}`));
