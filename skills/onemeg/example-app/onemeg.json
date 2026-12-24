@@ -1,0 +1,4 @@
+{
+  "class": "utility",
+  "task": "powershell -NoProfile -ExecutionPolicy Bypass -File task.ps1"
+}

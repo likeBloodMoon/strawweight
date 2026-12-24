@@ -6,7 +6,8 @@
 //!   Ctrl+T  keep the window on top (again to release)
 //!   Ctrl+A  select everything
 //!
-//! Notes are kept in %APPDATA%\Jot\jot.txt.
+//! Notes are kept in %APPDATA%\Jot\jot.txt, or in the file named on the command line
+//! (`jot notes.txt`).
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -137,6 +138,9 @@ mod app {
     }
 
     fn notes_file() -> PathBuf {
+        if let Some(named) = std::env::args_os().nth(1) {
+            return PathBuf::from(named);
+        }
         let base = std::env::var_os("APPDATA")
             .map(PathBuf::from)
             .or_else(|| std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)))
