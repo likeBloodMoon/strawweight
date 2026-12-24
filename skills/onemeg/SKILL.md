@@ -43,10 +43,10 @@ onemeg weigh app.exe -- --flag-for-the-app   # arguments after -- go to the app
 Exit code 0: under budget. 1: over. 2: it could not measure (the app
 exited, the path is wrong).
 
-No Rust toolchain on the machine? Releases of the strawweight repository
-carry a prebuilt scale (`onemeg-windows-x64.exe`, `onemeg-linux-x64`). If
-that isn't reachable either, `references/measuring.md` shows how to take
-the same numbers by hand on Windows and Linux.
+No Rust toolchain on the machine? Check the strawweight repository's
+releases for a prebuilt scale (`onemeg-windows-x64.exe`,
+`onemeg-linux-x64`). If there is none, `references/measuring.md` shows how
+to take the same numbers by hand on Windows and Linux.
 
 ## The loop
 
