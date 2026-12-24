@@ -29,6 +29,16 @@ The onemeg tests on Linux need a C compiler (`cc`) for their stand-in apps.
 - **A recipe.** A small, complete app that passes the default onemeg
   budget, in a language or style the existing one doesn't cover.
 
+## Refreshing the README's numbers
+
+The comparison table, the chart and the scorecard images come from one CI
+run. To refresh them:
+
+```
+gh run download <run id> --name windows-scorecards --dir scorecards
+node scripts/update-readme.mjs scorecards https://github.com/likeBloodMoon/strawweight/actions/runs/<run id>
+```
+
 ## Dependencies
 
 The scales have none and should stay that way. onebar's scale is one file

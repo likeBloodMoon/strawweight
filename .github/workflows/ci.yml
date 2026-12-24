@@ -2,6 +2,7 @@ name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 jobs:
@@ -64,15 +65,17 @@ jobs:
         run: |
           root=$PWD
           scale=$root/skills/onemeg/scale/target/release/onemeg.exe
-          loose="--max-file 4gb --max-memory 8gb --max-cpu 100"
+          # Judged against the default budget, so each scorecard is a real verdict.
+          # Being over is the expected result for most of these, not a failure of the job.
+          loose=""
           "$scale" weigh "$SYSTEMROOT/System32/notepad.exe" $loose --json > notepad-scorecard.json || true
           "$scale" weigh "$SYSTEMROOT/System32/mspaint.exe" $loose --json > paint-scorecard.json || true
           ( cd baselines/winforms-empty && dotnet publish -c Release -o out --nologo -v q \
-            && "$scale" weigh out/winforms-empty.exe --ship out $loose --json > "$root/winforms-scorecard.json" ) || echo "winforms baseline failed"
+            && "$scale" weigh out/winforms-empty.exe --ship out $loose --json > "$root/winforms-scorecard.json" ) || echo "winforms: over the default budget, or it did not run"
           ( cd baselines/webview2-empty && dotnet publish -c Release -o out --nologo -v q \
-            && "$scale" weigh out/webview2-empty.exe --ship out $loose --json > "$root/webview2-scorecard.json" ) || echo "webview2 baseline failed"
+            && "$scale" weigh out/webview2-empty.exe --ship out $loose --json > "$root/webview2-scorecard.json" ) || echo "webview2: over the default budget, or it did not run"
           ( cd baselines/electron-empty && npm install --no-audit --no-fund && node node_modules/electron/install.js \
-            && "$scale" weigh node_modules/electron/dist/electron.exe --ship node_modules/electron/dist $loose --json -- . > "$root/electron-scorecard.json" ) || echo "electron baseline failed"
+            && "$scale" weigh node_modules/electron/dist/electron.exe --ship node_modules/electron/dist $loose --json -- . > "$root/electron-scorecard.json" ) || echo "electron: over the default budget, or it did not run"
           node scripts/scorecard-table.mjs \
             "Jot, this repo's example app (native controls)=jot-scorecard.json" \
             "Notepad, as shipped on this machine=notepad-scorecard.json" \
