@@ -60,12 +60,13 @@ processes are part of the app and are counted.
 - **Display.** A windowed app needs a desktop session to start. On a
   machine without one, `--file-only` still weighs the file.
 
-## The default memory budget is provisional
+## Why the default memory budget is 10 MB
 
-10 MB was chosen before real Windows baselines were collected for this
-project. It is meant to be loose enough that a native app passes and tight
-enough that a web view cannot. It will be tightened when the numbers from
-public CI runs are in. Set your own in `onemeg.json` at any time.
+It sits in the gap the baselines show. In CI, windows drawn with the
+system's own controls idle between 1 and 8 MB, and windows that bring a
+browser engine idle near 60 MB (`toolkits.md` has the table). 10 MB passes
+the first kind and fails the second. Set your own in `onemeg.json` at any
+time.
 
 ## Without the scale
 

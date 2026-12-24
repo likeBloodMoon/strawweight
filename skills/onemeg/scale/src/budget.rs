@@ -6,7 +6,8 @@ pub const KB: u64 = 1024;
 pub const MB: u64 = 1024 * 1024;
 
 pub const DEFAULT_MAX_FILE: u64 = MB;
-/// Provisional until real Windows baselines are in. See references/measuring.md.
+/// Between native windows (1 to 8 MB in CI) and browser-based ones (about 60 MB).
+/// See references/toolkits.md.
 pub const DEFAULT_MAX_MEMORY: u64 = 10 * MB;
 pub const DEFAULT_MAX_CPU: f64 = 0.5;
 pub const DEFAULT_SETTLE: f64 = 5.0;

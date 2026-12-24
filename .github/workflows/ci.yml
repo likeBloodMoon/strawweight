@@ -57,34 +57,35 @@ jobs:
           set -e
           { echo '### onemeg: example app (Jot) on Windows'; echo '```'; cat scorecard.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
-      - name: For comparison, programs that come with Windows
+      - name: "Baselines: the same empty window, built the common ways"
         if: always()
         continue-on-error: true
         shell: bash
         run: |
-          scale=skills/onemeg/scale/target/release/onemeg.exe
-          for app in notepad.exe mspaint.exe; do
-            path="$SYSTEMROOT/System32/$app"
-            [ -f "$path" ] || continue
-            { echo "### onemeg: $app (comes with this Windows image)"; echo '```'; NO_COLOR=1 "$scale" weigh "$path" --max-file 1gb --max-memory 1gb --max-cpu 100 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          done
-      - name: "Baseline: an empty Electron window"
-        if: always()
-        continue-on-error: true
-        shell: bash
-        working-directory: baselines/electron-empty
-        run: |
-          npm install --no-audit --no-fund
-          node node_modules/electron/install.js
-          scale=../../skills/onemeg/scale/target/release/onemeg.exe
-          dist=node_modules/electron/dist
-          { echo '### onemeg: an empty Electron window'; echo '```'; NO_COLOR=1 "$scale" weigh "$dist/electron.exe" --ship "$dist" --max-file 1gb --max-memory 4gb --max-cpu 100 -- . || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          "$scale" weigh "$dist/electron.exe" --ship "$dist" --max-file 1gb --max-memory 4gb --max-cpu 100 --json -- . > ../../electron-scorecard.json || true
+          root=$PWD
+          scale=$root/skills/onemeg/scale/target/release/onemeg.exe
+          loose="--max-file 4gb --max-memory 8gb --max-cpu 100"
+          "$scale" weigh "$SYSTEMROOT/System32/notepad.exe" $loose --json > notepad-scorecard.json || true
+          "$scale" weigh "$SYSTEMROOT/System32/mspaint.exe" $loose --json > paint-scorecard.json || true
+          ( cd baselines/winforms-empty && dotnet publish -c Release -o out --nologo -v q \
+            && "$scale" weigh out/winforms-empty.exe --ship out $loose --json > "$root/winforms-scorecard.json" ) || echo "winforms baseline failed"
+          ( cd baselines/webview2-empty && dotnet publish -c Release -o out --nologo -v q \
+            && "$scale" weigh out/webview2-empty.exe --ship out $loose --json > "$root/webview2-scorecard.json" ) || echo "webview2 baseline failed"
+          ( cd baselines/electron-empty && npm install --no-audit --no-fund && node node_modules/electron/install.js \
+            && "$scale" weigh node_modules/electron/dist/electron.exe --ship node_modules/electron/dist $loose --json -- . > "$root/electron-scorecard.json" ) || echo "electron baseline failed"
+          node scripts/scorecard-table.mjs \
+            "Jot, this repo's example app (native controls)=jot-scorecard.json" \
+            "Notepad, as shipped on this machine=notepad-scorecard.json" \
+            "Paint, as shipped on this machine=paint-scorecard.json" \
+            "Empty Windows Forms window (.NET)=winforms-scorecard.json" \
+            "Empty window hosting the system web view (WebView2)=webview2-scorecard.json" \
+            "Empty Electron window=electron-scorecard.json" | tee baselines-table.md
+          { echo '### onemeg: Jot next to the same window built other ways'; echo; cat baselines-table.md; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: windows-scorecards
           path: |
             scorecard.txt
-            jot-scorecard.json
-            electron-scorecard.json
+            baselines-table.md
+            *-scorecard.json
