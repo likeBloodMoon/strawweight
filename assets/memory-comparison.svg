@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" width="760" height="330" role="img" aria-labelledby="t d">
 <title id="t">Idle memory of Jot next to the same window built other ways</title>
-<desc id="d">Jot (native controls) 1.20 MB; Notepad 2.07 MB; Empty Windows Forms window 5.04 MB; Paint 7.77 MB; Empty WebView2 window 58.93 MB; Empty Electron window 60.51 MB. Measured by onemeg in CI.</desc>
+<desc id="d">Jot (native controls) 1.26 MB; Notepad 2.07 MB; Empty Windows Forms window 5.05 MB; Paint 7.85 MB; Empty Electron window 60.46 MB; Empty WebView2 window 62.21 MB. Measured by onemeg in CI.</desc>
 <style>
 text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:#24292f}
 .h{font-size:16px;font-weight:600}.s{font-size:12px;fill:#57606a}.n{font-size:14px}.v{font-size:14px;font-weight:600}
@@ -10,22 +10,22 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:#2429
 <text class="h" x="0" y="20">Idle memory, in MB</text>
 <text class="s" x="0" y="40">The same small window, built different ways. Lower is lighter.</text>
 <text class="n" x="222" y="77" text-anchor="end">Jot (native controls)</text>
-<rect class="jot" x="236" y="62" width="8" height="22" rx="3"/>
-<text class="v jv" x="254" y="78">1.20</text>
+<rect class="jot" x="236" y="62" width="8.1" height="22" rx="3"/>
+<text class="v jv" x="254.1" y="78">1.26</text>
 <text class="n" x="222" y="115" text-anchor="end">Notepad</text>
-<rect class="bar" x="236" y="100" width="13.7" height="22" rx="3"/>
-<text class="v" x="259.7" y="116">2.07</text>
+<rect class="bar" x="236" y="100" width="13.3" height="22" rx="3"/>
+<text class="v" x="259.3" y="116">2.07</text>
 <text class="n" x="222" y="153" text-anchor="end">Empty Windows Forms window</text>
-<rect class="bar" x="236" y="138" width="33.3" height="22" rx="3"/>
-<text class="v" x="279.3" y="154">5.04</text>
+<rect class="bar" x="236" y="138" width="32.5" height="22" rx="3"/>
+<text class="v" x="278.5" y="154">5.05</text>
 <text class="n" x="222" y="191" text-anchor="end">Paint</text>
-<rect class="bar" x="236" y="176" width="51.3" height="22" rx="3"/>
-<text class="v" x="297.3" y="192">7.77</text>
-<text class="n" x="222" y="229" text-anchor="end">Empty WebView2 window</text>
-<rect class="bar" x="236" y="214" width="389.6" height="22" rx="3"/>
-<text class="v" x="635.6" y="230">58.93</text>
-<text class="n" x="222" y="267" text-anchor="end">Empty Electron window</text>
+<rect class="bar" x="236" y="176" width="50.5" height="22" rx="3"/>
+<text class="v" x="296.5" y="192">7.85</text>
+<text class="n" x="222" y="229" text-anchor="end">Empty Electron window</text>
+<rect class="bar" x="236" y="214" width="388.8" height="22" rx="3"/>
+<text class="v" x="634.8" y="230">60.46</text>
+<text class="n" x="222" y="267" text-anchor="end">Empty WebView2 window</text>
 <rect class="bar" x="236" y="252" width="400" height="22" rx="3"/>
-<text class="v" x="646" y="268">60.51</text>
+<text class="v" x="646" y="268">62.21</text>
 <text class="s" x="0" y="320">Weighed by onemeg in CI on GitHub's windows-latest machine. Private memory in RAM, summed over every process the app starts.</text>
 </svg>

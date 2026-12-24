@@ -18,7 +18,7 @@ each with a real scale behind it.** The skill tells the agent how to work to
 a budget. The scale weighs the result and fails the build when it is over.
 
 <!-- headline:start -->
-Jot, the example app in this repo, idles at **1.20 MB**. An empty Electron window idles at **60.51 MB**.
+Jot, the example app in this repo, idles at **1.26 MB**. An empty Electron window idles at **60.46 MB**.
 <!-- headline:end -->
 
 <p align="center">
@@ -81,19 +81,19 @@ on a developer's PC.
 <!-- comparison:start -->
 | Program | Shipped size | Idle memory | Processes |
 |---|---|---|---|
-| **Jot (native controls)** | **133 KB** | **1.20 MB** | 1 |
+| **Jot (native controls)** | **133 KB** | **1.26 MB** | 1 |
 | Notepad, as shipped on that machine | 352 KB | 2.07 MB | 1 |
-| Empty Windows Forms window (.NET, runtime not counted) | 177 KB | 5.04 MB | 1 |
-| Paint, as shipped on that machine | 856 KB | 7.77 MB | 1 |
-| Empty window hosting the system web view (WebView2) | 2.30 MB | 58.93 MB | 7 |
-| Empty Electron window | 358 MB | 60.51 MB | 4 |
+| Empty Windows Forms window (.NET, runtime not counted) | 177 KB | 5.05 MB | 1 |
+| Paint, as shipped on that machine | 856 KB | 7.85 MB | 1 |
+| Empty Electron window | 358 MB | 60.46 MB | 4 |
+| Empty window hosting the system web view (WebView2) | 2.32 MB | 62.21 MB | 7 |
 
-An empty Electron window uses about 50 times the memory of Jot and ships at
-about 2,800 times the size. The web view shell is 2.30 MB on disk and
-58.93 MB in memory across 7 processes, because those processes are a
+An empty Electron window uses about 48 times the memory of Jot and ships at
+about 2,800 times the size. The web view shell is 2.32 MB on disk and
+62.21 MB in memory across 7 processes, because those processes are a
 browser. onemeg counts every process an app starts, so that can't hide.
 
-Measured in [this CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51445590083) on GitHub's `windows-latest` machine.
+Measured in [this CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51685207178) on GitHub's `windows-latest` machine.
 <!-- comparison:end -->
 
 The two browser-based rows trade places from run to run; both stay near

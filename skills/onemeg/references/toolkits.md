@@ -11,14 +11,14 @@ weighed by onemeg:
 <!-- comparison:start -->
 | Program | Shipped size | Idle memory | Processes |
 |---|---|---|---|
-| **Jot (native controls)** | **133 KB** | **1.20 MB** | 1 |
+| **Jot (native controls)** | **133 KB** | **1.26 MB** | 1 |
 | Notepad, as shipped on that machine | 352 KB | 2.07 MB | 1 |
-| Empty Windows Forms window (.NET, runtime not counted) | 177 KB | 5.04 MB | 1 |
-| Paint, as shipped on that machine | 856 KB | 7.77 MB | 1 |
-| Empty window hosting the system web view (WebView2) | 2.30 MB | 58.93 MB | 7 |
-| Empty Electron window | 358 MB | 60.51 MB | 4 |
+| Empty Windows Forms window (.NET, runtime not counted) | 177 KB | 5.05 MB | 1 |
+| Paint, as shipped on that machine | 856 KB | 7.85 MB | 1 |
+| Empty Electron window | 358 MB | 60.46 MB | 4 |
+| Empty window hosting the system web view (WebView2) | 2.32 MB | 62.21 MB | 7 |
 
-From [one CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51445590083) on GitHub's `windows-latest` machine.
+From [one CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51685207178) on GitHub's `windows-latest` machine.
 <!-- comparison:end -->
 
 Everything that draws with the system's own controls is under 10 MB.
