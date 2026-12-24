@@ -63,11 +63,16 @@ extern "system" {
     fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
     fn TerminateProcess(process: *mut c_void, exit_code: u32) -> i32;
     fn CloseHandle(handle: *mut c_void) -> i32;
+    fn GetLastError() -> u32;
 }
 
 #[link(name = "user32")]
 extern "system" {
     fn WaitForInputIdle(process: *mut c_void, milliseconds: u32) -> u32;
+    fn EnumWindows(each: unsafe extern "system" fn(*mut c_void, isize) -> i32, param: isize) -> i32;
+    fn GetWindowThreadProcessId(window: *mut c_void, pid: *mut u32) -> u32;
+    fn IsWindowVisible(window: *mut c_void) -> i32;
+    fn SendMessageTimeoutW(window: *mut c_void, message: u32, wparam: usize, lparam: isize, flags: u32, milliseconds: u32, result: *mut usize) -> isize;
 }
 
 struct Row {
@@ -172,3 +177,57 @@ pub fn terminate(pid: u32) {
 }
 
 pub const MEMORY_SOURCE: &str = "private working set, the Memory column in Task Manager";
+
+pub const SEES_WINDOWS: bool = true;
+
+const WM_NULL: u32 = 0;
+const SMTO_NORMAL: u32 = 0;
+const ERROR_TIMEOUT: u32 = 1460;
+
+struct Search<'a> {
+    pids: &'a [u32],
+    found: Vec<usize>,
+}
+
+unsafe extern "system" fn each_window(window: *mut c_void, param: isize) -> i32 {
+    // SAFETY: `param` is the Search that windows_of passed in, alive for the whole call.
+    let search = &mut *(param as *mut Search);
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(window, &mut pid);
+    if search.pids.contains(&pid) && IsWindowVisible(window) != 0 {
+        search.found.push(window as usize);
+    }
+    1
+}
+
+/// The visible top-level windows that belong to these processes.
+pub fn windows_of(pids: &[u32]) -> Vec<usize> {
+    let mut search = Search { pids, found: Vec::new() };
+    unsafe { EnumWindows(each_window, &mut search as *mut Search as isize) };
+    search.found
+}
+
+/// Ask a window a question that needs no work and time the answer. None when the
+/// window has gone; `give_up` when it had not answered by then.
+pub fn ping(window: usize, give_up: Duration) -> Option<Duration> {
+    let asked = Instant::now();
+    let mut result = 0usize;
+    let answered = unsafe { SendMessageTimeoutW(window as *mut c_void, WM_NULL, 0, 0, SMTO_NORMAL, give_up.as_millis() as u32, &mut result) };
+    let took = asked.elapsed();
+    if answered != 0 {
+        Some(took)
+    } else if unsafe { GetLastError() } == ERROR_TIMEOUT {
+        Some(took.max(give_up))
+    } else {
+        None
+    }
+}
+
+/// The command a task is run with.
+pub fn shell(command: &str) -> Command {
+    use std::os::windows::process::CommandExt;
+    let mut c = Command::new("cmd");
+    // /S with one pair of outer quotes hands the rest to cmd exactly as written.
+    c.arg("/D").arg("/S").arg("/C").raw_arg(format!("\"{command}\""));
+    c
+}

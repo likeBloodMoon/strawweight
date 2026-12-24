@@ -3,7 +3,7 @@
 use super::{Proc, Stat};
 use std::io;
 use std::path::Path;
-use std::process::Child;
+use std::process::{Child, Command};
 use std::time::Duration;
 
 pub struct Launched {
@@ -31,3 +31,21 @@ pub fn stats(_pids: &[u32]) -> Vec<(u32, Stat)> {
 pub fn terminate(_pid: u32) {}
 
 pub const MEMORY_SOURCE: &str = "not measured on this system";
+
+/// Windows cannot be asked here, so freezes are not timed.
+pub const SEES_WINDOWS: bool = false;
+
+pub fn windows_of(_pids: &[u32]) -> Vec<usize> {
+    Vec::new()
+}
+
+pub fn ping(_window: usize, _give_up: Duration) -> Option<Duration> {
+    None
+}
+
+/// The command a task is run with.
+pub fn shell(command: &str) -> Command {
+    let mut c = Command::new("sh");
+    c.arg("-c").arg(command);
+    c
+}

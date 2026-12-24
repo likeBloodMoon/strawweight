@@ -58,3 +58,50 @@ fn file_only_and_usage_errors() {
     assert_eq!(scale(&["weigh", &cmd, "--file-only", "--max-file", "1kb"]).status.code(), Some(1));
     assert_eq!(scale(&["weigh", "C:\\no\\such\\app.exe"]).status.code(), Some(2));
 }
+
+/// The stand-in window app from examples/stall.rs, which cargo builds alongside the tests.
+fn stall() -> String {
+    let exe = std::path::Path::new(env!("CARGO_BIN_EXE_onemeg")).parent().unwrap().join("examples").join("stall.exe");
+    assert!(exe.exists(), "{} was not built", exe.display());
+    exe.to_string_lossy().into_owned()
+}
+
+const WAIT: &str = "ping -n 4 127.0.0.1 >nul";
+
+#[test]
+fn a_window_that_answers_at_once_has_no_freeze_to_speak_of() {
+    let out = scale(&["weigh", &stall(), "--settle", "1", "--settle-max", "1", "--sample", "1", "--task", WAIT, "--max-file", "64mb", "--json", "--", "0"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(field(&text, "freezeMs") < 100.0, "{text}");
+    assert!(field(&text, "startupMs") < 5000.0, "a window app has a startup time: {text}");
+    assert!(field(&text, "keptBytes") < MB, "{text}");
+    assert!(field(&text, "peakPrivateBytes") >= field(&text, "privateBytes"), "{text}");
+}
+
+#[test]
+fn a_window_that_stops_answering_is_timed_and_fails() {
+    let out = scale(&["weigh", &stall(), "--settle", "1", "--settle-max", "1", "--sample", "1", "--task", WAIT, "--max-file", "64mb", "--json", "--", "600"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{text}{}", String::from_utf8_lossy(&out.stderr));
+    let freeze = field(&text, "freezeMs");
+    assert!(freeze > 400.0 && freeze < 2000.0, "it stalls for 600 ms at a time: {text}");
+    let over: Vec<&str> = text.lines().filter(|l| l.contains("\"pass\": false") && l.contains("metric")).collect();
+    assert_eq!(over.len(), 1, "{text}");
+    assert!(over[0].contains("\"freeze\""), "{text}");
+    // the human can allow it
+    let out = scale(&["weigh", &stall(), "--settle", "1", "--settle-max", "1", "--sample", "1", "--max-freeze", "3000", "--max-file", "64mb", "--json", "--", "600"]);
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stdout));
+}
+
+#[test]
+fn the_task_sees_the_app_and_a_failing_task_is_an_error() {
+    let ping = system32("ping.exe");
+    let out = scale(&["weigh", &ping, "--settle", "1", "--sample", "1", "--max-memory", "64mb", "--task", "if \"%ONEMEG_PID%\"==\"\" exit 9", "--json", "--", "-n", "60", "127.0.0.1"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(text.contains("\"freezeMs\": null"), "a console program has no window: {text}");
+    let out = scale(&["weigh", &ping, "--settle", "1", "--sample", "1", "--max-memory", "64mb", "--task", "exit 4", "--", "-n", "60", "127.0.0.1"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("the task failed"));
+}

@@ -194,3 +194,96 @@ fn onemeg_json_sets_the_budget_and_a_broken_one_is_an_error() {
     std::fs::write(dir.join("onemeg.json"), "{ maxFile: ").unwrap();
     assert_eq!(run(&["weigh", h, "--file-only"]).status.code(), Some(2));
 }
+
+const POKE: &str = "kill -USR1 $ONEMEG_PID && sleep 0.8";
+
+#[test]
+fn without_a_task_only_the_peak_is_added() {
+    let (code, out, err) = weigh(&[], &["hog", "2"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let peak = field(&out, "peakPrivateBytes");
+    assert!(peak >= field(&out, "privateBytes") && peak < 4.0 * MB as f64, "{out}");
+    assert!(out.contains("\"keptBytes\": null") && out.contains("\"freezeMs\": null"), "{out}");
+    assert!(out.contains("\"metric\": \"peak\"") && !out.contains("\"metric\": \"kept\""), "{out}");
+}
+
+#[test]
+fn memory_taken_for_a_task_and_given_back_shows_as_peak_not_as_kept() {
+    let (code, out, err) = weigh(&["--task", POKE, "--max-peak", "64mb"], &["burst", "30"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(field(&out, "peakPrivateBytes") > 29.0 * MB as f64, "{out}");
+    assert!(field(&out, "privateBytes") < 3.0 * MB as f64, "{out}");
+    assert!(field(&out, "keptBytes") < 0.5 * MB as f64, "{out}");
+    assert!(field(&out, "afterTaskBytes") < 3.0 * MB as f64, "{out}");
+}
+
+#[test]
+fn a_peak_over_the_class_fails_even_when_the_app_is_small_at_rest() {
+    let (code, out, _) = weigh(&["--task", POKE], &["burst", "30"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("{ \"metric\": \"peak\"") && out.contains("\"metric\": \"memory\", \"value\""), "{out}");
+    let over: Vec<&str> = out.lines().filter(|l| l.contains("\"pass\": false") && l.contains("metric")).collect();
+    assert_eq!(over.len(), 1, "only the peak is over: {out}");
+    assert!(over[0].contains("\"peak\""), "{out}");
+}
+
+#[test]
+fn memory_not_given_back_after_the_task_is_kept_and_fails() {
+    let (code, out, _) = weigh(&["--task", POKE, "--max-peak", "64mb"], &["leak", "8"]);
+    assert_eq!(code, 1, "{out}");
+    let kept = field(&out, "keptBytes");
+    assert!(kept > 7.5 * MB as f64 && kept < 9.0 * MB as f64, "{out}");
+    // the idle reading was taken before the task, so it is still the small one
+    assert!(field(&out, "privateBytes") < 3.0 * MB as f64, "{out}");
+    let over: Vec<&str> = out.lines().filter(|l| l.contains("\"pass\": false") && l.contains("metric")).collect();
+    assert_eq!(over.len(), 1, "{out}");
+    assert!(over[0].contains("\"kept\""), "{out}");
+    // the human can allow it
+    let (code, out, _) = weigh(&["--task", POKE, "--max-peak", "64mb", "--max-kept", "16mb"], &["leak", "8"]);
+    assert_eq!(code, 0, "{out}");
+}
+
+#[test]
+fn a_roomier_class_lets_a_bigger_app_pass() {
+    let (code, out, _) = weigh(&[], &["hog", "20"]);
+    assert_eq!(code, 1, "{out}");
+    let (code, out, _) = weigh(&["--class", "document"], &["hog", "20"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("\"class\": \"document\""), "{out}");
+    let (code, _, err) = weigh(&["--class", "heavyweight"], &["hog", "1"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("utility, document, media"), "{err}");
+}
+
+#[test]
+fn a_task_that_fails_runs_too_long_or_kills_the_app_is_an_error_not_a_reading() {
+    let (code, _, err) = weigh(&["--task", "exit 4"], &["hog", "1"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("the task failed"), "{err}");
+    let (code, _, err) = weigh(&["--task", "sleep 30", "--task-timeout", "1"], &["hog", "1"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("still running after 1 s"), "{err}");
+    let (code, _, err) = weigh(&["--task", POKE], &["diehard"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("exited while the task was running"), "{err}");
+}
+
+#[test]
+fn the_task_and_class_can_come_from_the_config_file() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("with-config");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("onemeg.json"), r#"{ "class": "document", "task": "kill -USR1 $ONEMEG_PID && sleep 0.8", "settle": 0.6, "settleMax": 0.6, "sample": 1 }"#).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_onemeg")).args(["weigh", helper().to_str().unwrap(), "--json", "--", "burst", "30"]).current_dir(&dir).output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(text.contains("\"class\": \"document\""), "{text}");
+    assert!(field(&text, "peakPrivateBytes") > 29.0 * MB as f64, "{text}");
+}
+
+#[test]
+fn the_classes_command_prints_the_table() {
+    let out = scale(&["classes"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(text.contains("utility") && text.contains("document") && text.contains("media"), "{text}");
+}

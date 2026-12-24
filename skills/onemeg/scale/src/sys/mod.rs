@@ -2,6 +2,9 @@
 //! that is the same everywhere.
 
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 #[cfg(target_os = "linux")]
@@ -42,6 +45,60 @@ pub struct Stat {
     pub exact: bool,
     /// CPU time used since the process started.
     pub cpu: Duration,
+}
+
+/// Times how long the app's windows take to answer. It asks each window a question that
+/// needs no work, many times a second, from a thread of its own; a window whose program
+/// is busy cannot answer until it gets back to its messages, and that wait is the freeze.
+pub struct FreezeWatch {
+    pids: Arc<Mutex<Vec<u32>>>,
+    stop: Arc<AtomicBool>,
+    thread: JoinHandle<Option<Duration>>,
+}
+
+impl FreezeWatch {
+    /// A window stuck for this long is reported as stuck for this long, not waited out.
+    const GIVE_UP: Duration = Duration::from_secs(10);
+    const EVERY: Duration = Duration::from_millis(15);
+
+    /// None on systems where windows cannot be asked.
+    pub fn start() -> Option<Self> {
+        if !SEES_WINDOWS {
+            return None;
+        }
+        let pids = Arc::new(Mutex::new(Vec::new()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (their_pids, their_stop) = (Arc::clone(&pids), Arc::clone(&stop));
+        let thread = std::thread::spawn(move || {
+            let mut worst: Option<Duration> = None;
+            while !their_stop.load(Ordering::Relaxed) {
+                let now: Vec<u32> = their_pids.lock().map(|p| p.clone()).unwrap_or_default();
+                for window in windows_of(&now) {
+                    if let Some(took) = ping(window, Self::GIVE_UP) {
+                        worst = Some(worst.map_or(took, |w| w.max(took)));
+                    }
+                }
+                std::thread::sleep(Self::EVERY);
+            }
+            worst
+        });
+        Some(FreezeWatch { pids, stop, thread })
+    }
+
+    /// Tell the watch which processes belong to the app now.
+    pub fn follow(&self, pids: &[u32]) {
+        if let Ok(mut mine) = self.pids.lock() {
+            if mine.as_slice() != pids {
+                *mine = pids.to_vec();
+            }
+        }
+    }
+
+    /// The longest any window took to answer, or None when the app never showed one.
+    pub fn finish(self) -> Option<Duration> {
+        self.stop.store(true, Ordering::Relaxed);
+        self.thread.join().ok().flatten()
+    }
 }
 
 /// Follows an app and everything it starts, even when the first process exits.
