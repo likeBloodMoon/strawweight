@@ -1,0 +1,66 @@
+name: scroll-dev
+# Temporary: a short loop for bringing up the viewer example. Removed before review.
+on:
+  push:
+    branches: [scroll-dev]
+jobs:
+  try:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - shell: bash
+        run: cargo build --release --manifest-path skills/onemeg/scale/Cargo.toml
+      - shell: bash
+        run: cargo test --manifest-path skills/onemeg/example-viewer/Cargo.toml
+      - shell: bash
+        run: cargo build --release --manifest-path skills/onemeg/example-viewer/Cargo.toml
+      - name: Weigh Scroll with a 1 GB log
+        shell: bash
+        run: |
+          root=$PWD
+          log=$(cygpath -w "$RUNNER_TEMP/big.log")
+          node scripts/make-big-log.mjs "$log" 1024
+          cd skills/onemeg/example-viewer
+          scale=../scale/target/release/onemeg.exe
+          set +e
+          NO_COLOR=1 "$scale" weigh target/release/scroll.exe --task "powershell -NoProfile -ExecutionPolicy Bypass -File task.ps1 -File $log" | tee "$root/scroll-scorecard.txt"
+          echo "exit ${PIPESTATUS[0]}"
+          "$scale" weigh target/release/scroll.exe --json --task "powershell -NoProfile -ExecutionPolicy Bypass -File task.ps1 -File $log" > "$root/scroll-scorecard.json"
+          cat "$root/scroll-scorecard.json"
+      - name: Pictures of the window
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'big.log'
+          $exe = 'skills\onemeg\example-viewer\target\release\scroll.exe'
+          $p = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 2
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\window-shot.ps1 -ProcessId $p.Id -Out scroll-empty.png
+          Start-Process -FilePath $exe -ArgumentList "`"$log`"" -Wait
+          Start-Sleep -Milliseconds 400
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\window-shot.ps1 -ProcessId $p.Id -Out scroll-indexing.png
+          Start-Sleep -Seconds 12
+          (Get-Process -Id $p.Id).MainWindowTitle
+          Add-Type -Namespace T -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr w, uint m, IntPtr a, IntPtr b); [DllImport("user32.dll")] public static extern IntPtr PostMessageW(IntPtr w, uint m, IntPtr a, IntPtr b);'
+          $w = (Get-Process -Id $p.Id).MainWindowHandle
+          [void][T.U]::SendMessageW($w, 0x0100, [IntPtr]0x23, [IntPtr]::Zero)
+          Start-Sleep -Milliseconds 500
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\window-shot.ps1 -ProcessId $p.Id -Out scroll-end.png
+          # The file dialog: ask for it, see that it opened, close it, see that Scroll lives.
+          [void][T.U]::PostMessageW($w, 0x0111, [IntPtr]1, [IntPtr]::Zero)
+          Start-Sleep -Seconds 4
+          Get-Process -Id $p.Id | Format-List Id, Responding, MainWindowTitle, WorkingSet64
+          $dialog = Get-Process -Id $p.Id | ForEach-Object { $_.MainWindowHandle }
+          Add-Type -Namespace T -Name F -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);'
+          $d = [T.F]::FindWindowW('#32770', $null)
+          "dialog window: $d"
+          if ($d -ne [IntPtr]::Zero) { [void][T.U]::PostMessageW($d, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }
+          Start-Sleep -Seconds 2
+          Get-Process -Id $p.Id | Format-List Id, Responding, MainWindowTitle, WorkingSet64
+          Stop-Process -Id $p.Id
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: scroll-dev
+          path: |
+            scroll-*.png
+            scroll-scorecard.*
