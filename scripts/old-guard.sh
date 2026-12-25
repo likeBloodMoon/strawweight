@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Weighs the old guard: programs known for staying small while doing real work.
 # The weight classes are set from these readings (skills/onemeg/references/classes.md).
-# Runs in CI on Windows; each program is weighed twice, empty and holding a real document.
+# Runs in CI on Windows. Each program is weighed empty ("rest") and holding a real
+# document ("work"); where its work can be driven without touching its window by hand,
+# it is also weighed through a task ("task"), which adds what it keeps and how long it
+# froze.
 #
 #   bash scripts/old-guard.sh <path to onemeg.exe>
 #
-# Writes guard-<program>-<rest|work>-scorecard.json into the folder it is run from.
+# Writes guard-<program>-<rest|work|task>-scorecard.json into the folder it is run from.
 # A program that cannot be fetched is skipped, and the tables say so.
 set -u
 scale=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
@@ -15,8 +18,9 @@ load=$tmp/load
 mkdir -p "$tmp"
 node scripts/make-load.mjs "$load"
 win() { cygpath -w "$1"; }
+ps="powershell -NoProfile -ExecutionPolicy Bypass -File"
 
-# weigh <name> <rest|work> <class> <exe> <folder it ships in> [arguments for the program...]
+# weigh <name> <rest|work|task> <class> <exe> <folder it ships in, or - for the one file> [scale options...] [-- arguments for the program...]
 weigh() {
   local name=$1 kind=$2 class=$3 exe=$4 ship=$5
   shift 5
@@ -24,63 +28,85 @@ weigh() {
     echo "::warning::old guard: $name was not found, skipped"
     return
   fi
+  local shipped=()
+  [ "$ship" != "-" ] && shipped=(--ship "$ship")
   echo "--- $name ($kind, $class class)"
-  "$scale" weigh "$exe" --ship "$ship" --class "$class" --json -- "$@" > "$root/guard-$name-$kind-scorecard.json"
-  NO_COLOR=1 node "$root/scripts/scorecard-table.mjs" "$name=$root/guard-$name-$kind-scorecard.json" | tail -1
+  "$scale" weigh "$exe" "${shipped[@]}" --class "$class" --json "$@" > "$root/guard-$name-$kind-scorecard.json"
+  node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const m=j.measured;const mb=b=>b==null?"-":(b/1048576).toFixed(2);console.log(`    file ${mb(m.fileBytes)} MB · rest ${mb(m.privateBytes)} · peak ${mb(m.peakPrivateBytes)} · after ${mb(m.afterTaskBytes)} · kept ${mb(m.keptBytes)} · freeze ${m.freezeMs} ms · startup ${m.startupMs} ms · ${m.processes} proc · cpu ${m.idleCpuPercent} % · notes ${JSON.stringify(j.notes)}`)' "$root/guard-$name-$kind-scorecard.json"
+}
+
+# Start a freshly downloaded program once and throw the reading away, so that the
+# startup times below are not the time it took to read it from disk the first time.
+warm() {
+  [ -f "$1" ] && "$scale" weigh "$1" --settle 2 --settle-max 2 --sample 1 --max-file 1gb > /dev/null 2>&1
+  return 0
 }
 
 # --- utility class ---------------------------------------------------------
 notepad="$SYSTEMROOT/System32/notepad.exe"
-echo "--- notepad (work: a 100 KB note typed, saved to nowhere, deleted)"
-"$scale" weigh "$notepad" --class utility --json \
-  --task "powershell -NoProfile -ExecutionPolicy Bypass -File $(win "$root/skills/onemeg/example-app/task.ps1")" \
-  > "$root/guard-notepad-work-scorecard.json" || true
-
-choco install everything.portable -y --no-progress > "$tmp/choco-everything.log" 2>&1 || choco install everything -y --no-progress >> "$tmp/choco-everything.log" 2>&1 || tail -5 "$tmp/choco-everything.log"
-everything=$(find /c/ProgramData/chocolatey/lib "/c/Program Files/Everything" -iname 'Everything*.exe' 2>/dev/null | head -1)
-weigh everything rest utility "${everything:-missing}" "$(dirname "${everything:-/}")" || true
+weigh notepad rest utility "$notepad" - || true
+weigh notepad task utility "$notepad" - --task "$ps $(win "$root/skills/onemeg/example-app/task.ps1")" || true
 
 # --- document class --------------------------------------------------------
 sevenzip="/c/Program Files/7-Zip"
 weigh 7zip rest document "$sevenzip/7zFM.exe" "$sevenzip" || true
-weigh 7zip work document "$sevenzip/7zFM.exe" "$sevenzip" "$(win "$load/many")" || true
+weigh 7zip work document "$sevenzip/7zFM.exe" "$sevenzip" -- "$(win "$load/many")" || true
 
 mkdir -p "$tmp/npp"
-gh release view --repo notepad-plus-plus/notepad-plus-plus --json tagName,assets --jq '.tagName, (.assets[].name)' | head -40
 gh release download --repo notepad-plus-plus/notepad-plus-plus --pattern 'npp.*.portable.x64.zip' --dir "$tmp/npp" --clobber \
   && 7z x -y -o"$tmp/npp/app" "$tmp"/npp/*.zip > /dev/null
+ls "$tmp/npp" 2>/dev/null
 npp=$(find "$tmp/npp/app" -iname 'notepad++.exe' 2>/dev/null | head -1)
-weigh notepadpp rest document "${npp:-missing}" "$tmp/npp/app" -multiInst -nosession || true
-weigh notepadpp work document "${npp:-missing}" "$tmp/npp/app" -multiInst -nosession "$(win "$load/big.txt")" || true
+npp=${npp:-missing}
+warm "$npp"
+weigh notepadpp rest document "$npp" "$tmp/npp/app" -- -multiInst -nosession || true
+weigh notepadpp work document "$npp" "$tmp/npp/app" -- -multiInst -nosession "$(win "$load/big.txt")" || true
+weigh notepadpp task document "$npp" "$tmp/npp/app" \
+  --task "$ps $(win "$root/scripts/old-guard-npp-task.ps1") -Exe $(win "$npp") -File $(win "$load/big.txt")" -- -nosession || true
 
 choco install sumatrapdf.portable -y --no-progress > "$tmp/choco-sumatra.log" 2>&1 || tail -5 "$tmp/choco-sumatra.log"
 sumatra=$(find /c/ProgramData/chocolatey/lib/sumatrapdf* -iname 'SumatraPDF*.exe' 2>/dev/null | head -1)
-weigh sumatrapdf rest document "${sumatra:-missing}" "$(dirname "${sumatra:-/}")" || true
-weigh sumatrapdf work document "${sumatra:-missing}" "$(dirname "${sumatra:-/}")" "$(win "$load/book.pdf")" || true
+sumatra=${sumatra:-missing}
+ls -la "$(dirname "$sumatra")" 2>/dev/null
+warm "$sumatra"
+weigh sumatrapdf rest document "$sumatra" - || true
+weigh sumatrapdf work document "$sumatra" - -- "$(win "$load/book.pdf")" || true
+
+choco install everything.portable -y --no-progress > "$tmp/choco-everything.log" 2>&1 || tail -5 "$tmp/choco-everything.log"
+everything=$(find /c/ProgramData/chocolatey/lib/everything* -iname 'Everything*.exe' 2>/dev/null | head -1)
+everything=${everything:-missing}
+ls -la "$(dirname "$everything")" 2>/dev/null
+warm "$everything"
+weigh everything rest document "$everything" - || true
 
 # --- media class -----------------------------------------------------------
 paint="$SYSTEMROOT/System32/mspaint.exe"
-echo "--- paint (work: a 12-megapixel picture)"
-"$scale" weigh "$paint" --class media --json -- "$(win "$load/photo.bmp")" > "$root/guard-paint-work-scorecard.json" || true
+weigh paint rest media "$paint" - || true
+weigh paint work media "$paint" - -- "$(win "$load/photo.bmp")" || true
 
 mkdir -p "$tmp/jpegview"
-gh release view --repo sylikc/jpegview --json tagName,assets --jq '.tagName, (.assets[].name)' | head -40
-gh release download --repo sylikc/jpegview --pattern '*.zip' --dir "$tmp/jpegview" --clobber \
-  && for z in "$tmp"/jpegview/*.zip; do 7z x -y -o"$tmp/jpegview/app" "$z" > /dev/null; done
+gh release download --repo sylikc/jpegview --pattern 'JPEGView_*.zip' --dir "$tmp/jpegview" --clobber \
+  && 7z x -y -o"$tmp/jpegview/app" "$tmp"/jpegview/*.zip > /dev/null
+ls "$tmp/jpegview" 2>/dev/null
 jpegview=$(find "$tmp/jpegview/app" -ipath '*64*' -iname 'JPEGView.exe' 2>/dev/null | head -1)
-weigh jpegview work media "${jpegview:-missing}" "$(dirname "${jpegview:-/}")" "$(win "$load/photo.bmp")" || true
+jpegview=${jpegview:-missing}
+warm "$jpegview"
+weigh jpegview work media "$jpegview" "$(dirname "$jpegview")" -- "$(win "$load/photo.bmp")" || true
 
 mkdir -p "$tmp/mpc"
-gh release view --repo clsid2/mpc-hc --json tagName,assets --jq '.tagName, (.assets[].name)' | head -40
 gh release download --repo clsid2/mpc-hc --pattern 'MPC-HC.*.x64.zip' --dir "$tmp/mpc" --clobber \
   && 7z x -y -o"$tmp/mpc/app" "$tmp"/mpc/*.zip > /dev/null
+ls "$tmp/mpc" 2>/dev/null
 mpc=$(find "$tmp/mpc/app" -iname 'mpc-hc64.exe' 2>/dev/null | head -1)
-weigh mpchc rest media "${mpc:-missing}" "$(dirname "${mpc:-/}")" || true
+mpc=${mpc:-missing}
+warm "$mpc"
+weigh mpchc rest media "$mpc" "$(dirname "$mpc")" || true
 
-echo "--- what was weighed"
-ls -1 "$root"/guard-*-scorecard.json 2>/dev/null
-for f in "$root"/guard-*-scorecard.json; do
-  echo "== $f"
-  node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const m=j.measured;const mb=b=>b==null?"-":(b/1048576).toFixed(2);console.log(`file ${mb(m.fileBytes)} rest ${mb(m.privateBytes)} peak ${mb(m.peakPrivateBytes)} after ${mb(m.afterTaskBytes)} kept ${mb(m.keptBytes)} freeze ${m.freezeMs} startup ${m.startupMs} procs ${m.processes} cpu ${m.idleCpuPercent} notes ${JSON.stringify(j.notes)}`)' "$f" || true
-done
+# The versions that were weighed, for the table.
+{
+  for f in "$tmp"/npp/*.zip "$tmp"/jpegview/*.zip "$tmp"/mpc/*.zip; do [ -f "$f" ] && basename "$f"; done
+  grep -ih 'sumatrapdf.portable v\|everything.portable v' "$tmp"/choco-*.log 2>/dev/null | sort -u
+  "$sevenzip/7z.exe" | head -2 | tail -1
+} > "$root/guard-versions.txt" 2>/dev/null
+cat "$root/guard-versions.txt"
 exit 0

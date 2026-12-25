@@ -1,6 +1,6 @@
 //! The scorecard, as text and as JSON.
 
-use crate::budget::{format_size, Budget, Measurement, Verdict, CLASSES, DEFAULT_CLASS};
+use crate::budget::{format_size, Budget, Measurement, Verdict, CLASSES, DEFAULT_CLASS, DEFAULT_MAX_CPU, DEFAULT_MAX_FREEZE_MS};
 
 const CELLS: usize = 20;
 
@@ -107,22 +107,23 @@ pub fn json(m: &Measurement, verdicts: &[Verdict], b: &Budget, notes: &[String],
 
 /// The weight classes as a table, for `onemeg classes`.
 pub fn classes() -> String {
-    let mut out = String::from("class      file     at rest  peak      kept     freeze  startup  for\n");
+    let mut out = format!("{:<9} {:>8} {:>9} {:>8} {:>8} {:>8}   {}\n", "class", "file", "at rest", "peak", "kept", "startup", "for");
     for c in CLASSES {
         out.push_str(&format!(
-            "{:<9}  {:<7}  {:<7}  {:<8}  {:<7}  {:<6}  {:<7}  {}{}\n",
+            "{:<9} {:>8} {:>9} {:>8} {:>8} {:>8}   {}{}\n",
             c.name,
             format_size(c.max_file),
             format_size(c.max_memory),
             format_size(c.max_peak),
             format_size(c.max_kept),
-            format!("{} ms", c.max_freeze_ms),
             format!("{} ms", c.max_startup_ms),
             c.about,
             if c.name == DEFAULT_CLASS { " (default)" } else { "" },
         ));
     }
-    out.push_str("\nIdle CPU is 0.5 % of one core in every class. Pick with --class <name> or \"class\" in onemeg.json;\na single limit (--max-memory 30mb) wins over the class.");
+    out.push_str(&format!(
+        "\nIn every class: idle CPU {DEFAULT_MAX_CPU:.1} % of one core, and no freeze longer than {DEFAULT_MAX_FREEZE_MS} ms.\nPick a class with --class <name> or \"class\" in onemeg.json. A single limit\n(--max-memory 30mb, \"maxMemory\": \"30mb\") wins over the class."
+    ));
     out
 }
 

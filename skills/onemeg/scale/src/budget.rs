@@ -5,33 +5,35 @@ use std::collections::BTreeMap;
 pub const KB: u64 = 1024;
 pub const MB: u64 = 1024 * 1024;
 
+/// The same in every class: an app doing nothing must cost nothing, and a window
+/// that stops answering is felt the same whatever the app is for.
 pub const DEFAULT_MAX_CPU: f64 = 0.5;
+pub const DEFAULT_MAX_FREEZE_MS: u64 = 100;
 pub const DEFAULT_TASK_TIMEOUT: f64 = 120.0;
 
-/// A weight class: the limits that fit one kind of program. The numbers come from
-/// weighing well-kept programs of each kind in CI; see references/classes.md.
+/// A weight class: the limits that fit one kind of program. The numbers are round
+/// figures with room above the heaviest well-kept program of that kind weighed in CI;
+/// the readings and the reasoning are in references/classes.md.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Class {
     pub name: &'static str,
     pub about: &'static str,
     /// Everything the app ships.
     pub max_file: u64,
-    /// Private memory while doing nothing.
+    /// Private memory while doing nothing, with nothing open.
     pub max_memory: u64,
     /// The most private memory it may hold at any moment, startup and work included.
     pub max_peak: u64,
     /// How much more it may still hold after a task than before it.
     pub max_kept: u64,
-    /// The longest its window may go without answering.
-    pub max_freeze_ms: u64,
     /// Time from launch until the window is ready for input.
     pub max_startup_ms: u64,
 }
 
 pub const CLASSES: [Class; 3] = [
-    Class { name: "utility", about: "tray tools, single-purpose windows, small helpers", max_file: MB, max_memory: 10 * MB, max_peak: 20 * MB, max_kept: MB, max_freeze_ms: 100, max_startup_ms: 300 },
-    Class { name: "document", about: "editors, viewers, file managers", max_file: 16 * MB, max_memory: 25 * MB, max_peak: 100 * MB, max_kept: 4 * MB, max_freeze_ms: 150, max_startup_ms: 600 },
-    Class { name: "media", about: "image, audio and video programs", max_file: 32 * MB, max_memory: 50 * MB, max_peak: 250 * MB, max_kept: 8 * MB, max_freeze_ms: 150, max_startup_ms: 800 },
+    Class { name: "utility", about: "tray tools, scratchpads, single-purpose windows", max_file: MB, max_memory: 10 * MB, max_peak: 20 * MB, max_kept: MB, max_startup_ms: 300 },
+    Class { name: "document", about: "editors, viewers, file managers, search tools", max_file: 32 * MB, max_memory: 25 * MB, max_peak: 64 * MB, max_kept: 4 * MB, max_startup_ms: 600 },
+    Class { name: "media", about: "picture, audio and video programs", max_file: 96 * MB, max_memory: 25 * MB, max_peak: 150 * MB, max_kept: 8 * MB, max_startup_ms: 600 },
 ];
 pub const DEFAULT_CLASS: &str = "utility";
 
@@ -86,7 +88,7 @@ pub struct Budget {
 
 impl Budget {
     pub fn of(c: &Class) -> Self {
-        Budget { class: c.name, max_file: c.max_file, max_memory: c.max_memory, max_peak: c.max_peak, max_kept: c.max_kept, max_cpu: DEFAULT_MAX_CPU, max_freeze_ms: c.max_freeze_ms, max_startup_ms: c.max_startup_ms }
+        Budget { class: c.name, max_file: c.max_file, max_memory: c.max_memory, max_peak: c.max_peak, max_kept: c.max_kept, max_cpu: DEFAULT_MAX_CPU, max_freeze_ms: DEFAULT_MAX_FREEZE_MS, max_startup_ms: c.max_startup_ms }
     }
 }
 
@@ -276,10 +278,10 @@ mod tests {
         assert_eq!(class("Document").unwrap().name, "document");
         assert!(class("heavyweight").is_none());
         for pair in CLASSES.windows(2) {
-            assert!(pair[0].max_file < pair[1].max_file && pair[0].max_memory < pair[1].max_memory && pair[0].max_peak < pair[1].max_peak);
+            assert!(pair[0].max_file < pair[1].max_file && pair[0].max_memory <= pair[1].max_memory && pair[0].max_peak < pair[1].max_peak && pair[0].max_kept < pair[1].max_kept);
         }
         assert_eq!(Budget::default().class, "utility");
-        assert_eq!(Budget::of(class("media").unwrap()).max_memory, 50 * MB);
+        assert_eq!(Budget::of(class("media").unwrap()).max_peak, 150 * MB);
     }
 
     #[test]
