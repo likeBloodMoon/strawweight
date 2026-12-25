@@ -135,3 +135,7 @@ pub fn shell(command: &str) -> Command {
 pub fn task_group(task: &Child) -> u32 {
     task.id()
 }
+
+pub fn cpu_source() -> &'static str {
+    "clock ticks of 10 ms, from /proc/<pid>/stat"
+}

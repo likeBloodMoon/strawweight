@@ -54,3 +54,7 @@ pub fn shell(command: &str) -> Command {
 pub fn task_group(_task: &Child) -> u32 {
     0
 }
+
+pub fn cpu_source() -> &'static str {
+    "not measured on this system"
+}

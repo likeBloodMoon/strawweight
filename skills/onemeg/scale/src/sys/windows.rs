@@ -64,6 +64,48 @@ extern "system" {
     fn TerminateProcess(process: *mut c_void, exit_code: u32) -> i32;
     fn CloseHandle(handle: *mut c_void) -> i32;
     fn GetLastError() -> u32;
+    fn GetCurrentThread() -> *mut c_void;
+    fn QueryThreadCycleTime(thread: *mut c_void, cycles: *mut u64) -> i32;
+}
+
+/// How many CPU cycles one second of running is worth on this machine, or None when
+/// that cannot be found out.
+///
+/// Windows keeps two records of CPU use. The usual one charges whoever is running when
+/// the clock ticks, about every 16 ms, so over a few seconds it moves in steps of a
+/// third of a percent and a program that wakes briefly is counted by luck. The other
+/// counts the processor's cycles exactly, every time a thread is switched in and out.
+/// The scale uses the exact one, and needs this figure to turn cycles into time.
+fn cycles_per_second() -> Option<f64> {
+    static RATE: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+    *RATE.get_or_init(|| {
+        let now = || {
+            let mut cycles = 0u64;
+            (unsafe { QueryThreadCycleTime(GetCurrentThread(), &mut cycles) } != 0).then_some(cycles)
+        };
+        // Run flat out for a moment and see how many cycles that was. Being interrupted
+        // can only lose cycles, never add them, so the best of a few tries is the rate.
+        let mut best = 0f64;
+        for _ in 0..5 {
+            let before = now()?;
+            let started = Instant::now();
+            while started.elapsed() < Duration::from_millis(10) {
+                std::hint::spin_loop();
+            }
+            let seconds = started.elapsed().as_secs_f64();
+            best = best.max(now()?.saturating_sub(before) as f64 / seconds);
+        }
+        // Anything under 100 MHz is not a real processor speed.
+        (best > 1e8).then_some(best)
+    })
+}
+
+pub fn cpu_source() -> &'static str {
+    if cycles_per_second().is_some() {
+        "processor cycle counts"
+    } else {
+        "clock ticks of about 16 ms"
+    }
 }
 
 #[link(name = "user32")]
@@ -98,6 +140,7 @@ fn table() -> io::Result<Vec<Row>> {
         }
         break;
     }
+    let rate = cycles_per_second();
     let base = buf.as_ptr().cast::<u8>();
     let limit = buf.len() * 8;
     let mut rows = Vec::new();
@@ -121,7 +164,10 @@ fn table() -> io::Result<Vec<Row>> {
                 peak: info.peak_working_set_size as u64,
                 committed: Some(commit),
                 exact: private_ws > 0,
-                cpu: Duration::from_nanos(ticks * 100),
+                cpu: match rate {
+                    Some(rate) => Duration::from_secs_f64(info.cycle_time as f64 / rate),
+                    None => Duration::from_nanos(ticks * 100),
+                },
             },
         });
         if info.next_entry_offset == 0 {

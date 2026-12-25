@@ -95,7 +95,7 @@ fn weigh(a: &Args) -> Result<bool, String> {
 
     let verdicts = budget::judge(&m, &budget);
     if a.json {
-        println!("{}", report::json(&m, &verdicts, &budget, &notes, sys::MEMORY_SOURCE));
+        println!("{}", report::json(&m, &verdicts, &budget, &notes, sys::MEMORY_SOURCE, sys::cpu_source()));
     } else {
         let color = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
         println!("{}", report::text(&m, &verdicts, &budget, &notes, color));
@@ -302,14 +302,16 @@ impl Run<'_> {
     fn weigh(&mut self, timing: &args::Timing, m: &mut Measurement, notes: &mut Vec<String>) -> Result<(), String> {
         self.quiet(timing, notes, false)?;
 
-        // Startup is over: from here on, a window that stops answering is a freeze.
-        self.watch = sys::FreezeWatch::start();
+        // Nothing touches the app while it is weighed at rest. Timing freezes means
+        // sending its window messages, and that would show up as CPU it did not ask for.
         let idle = self.sample(timing.sample)?;
         m.private = Some(idle.private);
         m.resident = Some(idle.resident);
         m.cpu_percent = idle.cpu_percent;
         let mut last = idle.last;
 
+        // From here on, a window that stops answering is a freeze.
+        self.watch = sys::FreezeWatch::start();
         if let Some(command) = &timing.task {
             self.task(command, timing.task_timeout)?;
             self.quiet(timing, notes, true)?;
@@ -317,6 +319,15 @@ impl Run<'_> {
             m.after = Some(after.private);
             m.kept = Some(after.private.saturating_sub(idle.private));
             last = after.last;
+        } else if self.watch.is_some() && !sys::windows_of(&self.tracker.pids()).is_empty() {
+            // No task: still listen for a short while, so an app that stalls with
+            // nothing to do is caught.
+            let listen = Duration::from_secs_f64(timing.sample.min(2.0));
+            let t0 = Instant::now();
+            while t0.elapsed() < listen {
+                self.look()?;
+                std::thread::sleep(Duration::from_millis(100));
+            }
         }
 
         m.peak_private = Some(self.peak);

@@ -1,13 +1,20 @@
 //! A stand-in app for the scale's Windows tests: a plain window that, once a second,
-//! stops answering for as many milliseconds as it is told to.
+//! stops answering for as many milliseconds as it is told to. With `spin` it also
+//! keeps one processor core busy the whole time.
 //!
-//!     stall <milliseconds>
+//!     stall <milliseconds> [spin]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(not(windows))]
 fn main() {}
 
 #[cfg(windows)]
 fn main() {
+    if std::env::args().nth(2).as_deref() == Some("spin") {
+        std::thread::spawn(|| loop {
+            std::hint::spin_loop();
+        });
+    }
     win::run(std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(0));
 }
 

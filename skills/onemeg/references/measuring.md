@@ -75,16 +75,23 @@ twenty times a second, so a spike shorter than about 50 ms can be missed.
 This is what the app did not give back. It includes anything the app loaded
 on first use and holds on to, which is why every class allows a little.
 
-**idle CPU.** CPU time the processes used during the first sample, as a
-share of one core over that time. Windows counts CPU time in steps of about
-16 ms, so over a 5 s sample the reading moves in steps of 0.3 %.
+**idle CPU.** CPU time the processes used during the at-rest sample, as a
+share of one core over that time. Nothing touches the app while this is
+read.
+
+- Windows: from the processor's cycle counter, which the system keeps
+  exactly for every process. The usual CPU-time figures move in steps of
+  about 16 ms and count a program that wakes briefly only by luck.
+- Linux: from `/proc/<pid>/stat`, in steps of 10 ms. Over a 5 s sample the
+  reading moves in steps of 0.2 %.
 
 **freeze** (Windows). The longest any of the app's windows took to answer.
-From the end of startup to the end of the run, the scale sends each visible
-window a message that needs no work, about sixty times a second, and times
-the reply. A window answers only when its program gets back to its message
-loop, so the wait is how long the window was stuck. Console programs have
-no window and no freeze reading.
+Once the at-rest sample is done, the scale sends each visible window a
+message that needs no work, about sixty times a second, and times the
+reply. It does this while the task runs and until the app has been weighed
+again; without a task it listens for two seconds. A window answers only
+when its program gets back to its message loop, so the wait is how long the
+window was stuck. Console programs have no window and no freeze reading.
 
 **startup** (Windows). Time from starting the process until its window is
 waiting for input. Not available for console programs. The first start
