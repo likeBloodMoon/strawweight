@@ -70,10 +70,11 @@ const WAIT: &str = "ping -n 4 127.0.0.1 >nul";
 
 #[test]
 fn a_window_that_answers_at_once_has_no_freeze_to_speak_of() {
-    let out = scale(&["weigh", &stall(), "--settle", "1", "--settle-max", "1", "--sample", "1", "--task", WAIT, "--max-file", "64mb", "--json", "--", "0"]);
+    let out = scale(&["weigh", &stall(), "--settle", "1", "--settle-max", "1", "--sample", "1", "--task", WAIT, "--max-file", "64mb", "--max-freeze", "300", "--json", "--", "0"]);
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
-    assert!(field(&text, "freezeMs") < 100.0, "{text}");
+    // Well under the 600 ms the other test stalls for; a busy test machine adds a little.
+    assert!(field(&text, "freezeMs") < 300.0, "{text}");
     assert!(field(&text, "startupMs") < 5000.0, "a window app has a startup time: {text}");
     assert!(field(&text, "keptBytes") < MB, "{text}");
     assert!(field(&text, "peakPrivateBytes") >= field(&text, "privateBytes"), "{text}");

@@ -5,9 +5,11 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 pub const USAGE: &str = "usage: onemeg weigh <app> [options] [-- <arguments for the app>]
+       onemeg classes
 
-Starts the app, lets it settle, then weighs it and everything it started.
-Exits 1 when it is over budget.
+weigh starts the app, lets it settle, then weighs it and everything it started.
+Given a task, it also weighs the app at work. Exits 1 when it is over budget.
+classes prints the weight classes and their limits.
 
   <app>                  the program to weigh
   --ship <folder>        count every file in this folder as the shipped size
@@ -27,7 +29,9 @@ Exits 1 when it is over budget.
   --max-kept <size>      extra memory allowed to remain after the task
   --max-cpu <percent>    idle CPU allowed, of one core (default 0.5)
   --max-freeze <ms>      longest the window may go without answering
+                         (default 100, Windows only)
   --max-startup <ms>     time from launch to a window ready for input
+                         (Windows only)
 
   --settle <seconds>     wait at least this long before measuring (default 5)
   --settle-max <seconds> keep waiting while the app is still busy, up to
