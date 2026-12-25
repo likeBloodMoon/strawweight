@@ -1,7 +1,7 @@
 @echo off
 rem Builds and tests everything on Windows, weighs the example app, and writes
 rem what happened to windows-test-log.txt in the repository folder.
-rem The example app's window opens for a few seconds while it is weighed.
+rem The example app's window opens for about half a minute while it is weighed.
 setlocal
 cd /d "%~dp0.."
 set "LOG=%CD%\windows-test-log.txt"
@@ -22,8 +22,12 @@ call :step "Scale: tests" cargo test --manifest-path skills\onemeg\scale\Cargo.t
 call :step "Scale: release build" cargo build --release --manifest-path skills\onemeg\scale\Cargo.toml
 call :step "Jot: release build" cargo build --release --manifest-path skills\onemeg\example-app\Cargo.toml
 call :step "The scale weighs its own file" %SCALE% weigh %SCALE% --file-only
-call :step "The scale weighs Jot" %SCALE% weigh %JOT%
-call :step "The scale weighs Jot again, as JSON" %SCALE% weigh %JOT% --json
+rem Jot is weighed from its own folder, where onemeg.json names its class and its task,
+rem and on a scratch file, so the task never touches real notes.
+pushd skills\onemeg\example-app
+call :step "The scale weighs Jot, at rest and at work" ..\scale\target\release\onemeg.exe weigh target\release\jot.exe -- "%TEMP%\jot-scratch.txt"
+call :step "The scale weighs Jot again, as JSON" ..\scale\target\release\onemeg.exe weigh target\release\jot.exe --json -- "%TEMP%\jot-scratch.txt"
+popd
 call :step "For comparison: Notepad" %SCALE% weigh %SystemRoot%\System32\notepad.exe --max-memory 1gb --max-cpu 100
 
 where node >nul 2>&1

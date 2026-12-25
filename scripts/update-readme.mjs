@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Rebuilds everything in the README that comes from a CI run: the scorecard cards,
-// the memory chart and the comparison table (also the table in the toolkit guide).
+// the memory chart, the comparison table (also the table in the toolkit guide) and
+// the old-guard tables (also in the weight-class guide).
 //
 //   node scripts/update-readme.mjs <folder with the run's *-scorecard.json> <url of the run>
 //
@@ -63,6 +64,90 @@ fill('README.md', 'comparison', `${table}\n\n${facts}\n\nMeasured in [this CI ru
 fill('README.md', 'headline', `Jot, the example app in this repo, idles at **${size(by.jot.privateBytes)}**. An empty Electron window idles at **${size(by.electron.privateBytes)}**.`);
 fill('skills/onemeg/references/toolkits.md', 'comparison', `${table}\n\nFrom [one CI run](${runUrl}) on GitHub's \`windows-latest\` machine.`);
 
+// ---- the old guard: the readings the weight classes are set from
+const maybe = (name) => {
+  try { return JSON.parse(fs.readFileSync(path.join(dir, `${name}-scorecard.json`), 'utf8')).measured; } catch { return null; }
+};
+const cell = (v, f = size) => (v == null ? '' : f(v));
+const ms = (v) => `${v} ms`;
+const limits = {
+  utility: { file: '1 MB', rest: '10 MB', peak: '20 MB', kept: '1 MB', startup: '300 ms' },
+  document: { file: '32 MB', rest: '25 MB', peak: '64 MB', kept: '4 MB', startup: '600 ms' },
+  media: { file: '96 MB', rest: '25 MB', peak: '150 MB', kept: '8 MB', startup: '600 ms' },
+};
+const guard = [
+  { key: 'notepad', cls: 'utility', name: 'Notepad, as shipped on that machine' },
+  { key: '7zip', cls: 'document', name: '7-Zip File Manager', doc: 'a folder of 5,000 files' },
+  { key: 'notepadpp', cls: 'document', name: 'Notepad++', doc: 'a 5 MB text file' },
+  { key: 'sumatrapdf', cls: 'document', name: 'SumatraPDF', doc: 'a 300-page PDF' },
+  { key: 'paint', cls: 'media', name: 'Paint, as shipped on that machine', doc: 'a 12-megapixel picture' },
+  { key: 'jpegview', cls: 'media', name: 'JPEGView', doc: 'a 12-megapixel picture' },
+  { key: 'mpchc', cls: 'media', name: 'MPC-HC', doc: '' },
+].map((g) => ({ ...g, rest: maybe(`guard-${g.key}-rest`), work: maybe(`guard-${g.key}-work`), task: maybe(`guard-${g.key}-task`) }));
+
+const guardRows = ['| Program | Ships at | At rest | Holding the document | Peak | Startup | The document |', '|---|---|---|---|---|---|---|'];
+for (const cls of ['utility', 'document', 'media']) {
+  for (const g of guard.filter((x) => x.cls === cls)) {
+    const any = g.rest ?? g.work ?? g.task;
+    if (!any) {
+      guardRows.push(`| ${g.name} | not weighed in this run | | | | | |`);
+      continue;
+    }
+    const peaks = [g.rest, g.work, g.task].filter(Boolean).map((m) => m.peakPrivateBytes).filter((v) => v != null);
+    const starts = [g.rest, g.work, g.task].filter(Boolean).map((m) => m.startupMs).filter((v) => v != null);
+    guardRows.push(`| ${g.name} | ${cell(any.fileBytes)} | ${cell(g.rest?.privateBytes)} | ${cell(g.work?.privateBytes)} | ${cell(peaks.length ? Math.max(...peaks) : null)} | ${cell(starts.length ? Math.max(...starts) : null, ms)} | ${g.work ? g.doc : ''} |`);
+  }
+  const l = limits[cls];
+  guardRows.push(`| **${cls} class limit** | **${l.file}** | **${l.rest}** | | **${l.peak}** | **${l.startup}** | |`);
+}
+
+const jotTask = maybe('jot');
+const taskRows = ['| Program | The task | At rest | Peak | Kept | Longest freeze |', '|---|---|---|---|---|---|'];
+const taskRow = (name, what, m) => {
+  if (m && m.keptBytes != null) taskRows.push(`| ${name} | ${what} | ${size(m.privateBytes)} | ${size(m.peakPrivateBytes)} | ${size(m.keptBytes)} | ${cell(m.freezeMs, ms)} |`);
+};
+taskRow('Notepad', 'a 100 KB note pasted in, then deleted', guard.find((g) => g.key === 'notepad').task);
+taskRow('**Jot**, this repo\'s example app', 'the same note, also saved to disk', jotTask);
+taskRows.push('| **utility class limit** | | **10 MB** | **20 MB** | **1 MB** | **100 ms** |');
+taskRow('Notepad++', 'a 5 MB text file opened, then closed', guard.find((g) => g.key === 'notepadpp').task);
+taskRows.push('| **document class limit** | | **25 MB** | **64 MB** | **4 MB** | **100 ms** |');
+
+let versions = '';
+try {
+  const v = fs.readFileSync(path.join(dir, 'guard-versions.txt'), 'utf8');
+  const pick = (re) => (v.match(re) || [])[1];
+  const list = [
+    ['7-Zip', pick(/7-Zip ([\d.]+)/)],
+    ['Notepad++', pick(/npp\.([\d.]+)\.portable/)],
+    ['SumatraPDF', pick(/sumatrapdf\.portable v([\d.]+)/i)],
+    ['JPEGView', pick(/JPEGView_([\d.]+)\.zip/)],
+    ['MPC-HC', pick(/MPC-HC\.([\d.]+)\.x64/)],
+  ].filter(([, n]) => n).map(([name, n]) => `${name} ${n}`);
+  if (list.length) versions = ` Versions weighed: ${list.join(', ')}; all 64-bit.`;
+} catch { /* no version list in this run */ }
+
+const guardBlock = [
+  'Each program open with nothing loaded, then holding a real document:',
+  '',
+  guardRows.join('\n'),
+  '',
+  'And at work, where the work could be started and undone from a script:',
+  '',
+  taskRows.join('\n'),
+  '',
+  `Weighed in [this CI run](${runUrl}) on GitHub's \`windows-latest\` machine.${versions}`,
+].join('\n');
+fill('skills/onemeg/references/classes.md', 'oldguard', guardBlock);
+fill('README.md', 'oldguard', guardBlock);
+
+const over = maybe('jot-overload');
+if (jotTask && jotTask.keptBytes != null) {
+  const overText = over && over.keptBytes != null
+    ? ` Given ten times that note, it keeps ${size(over.keptBytes)} and its window stalls for ${over.freezeMs} ms: over its class on both, and the scale says so.`
+    : '';
+  fill('README.md', 'atwork', `Pasting in a 100 KB note, saving it and deleting it again takes Jot from ${size(jotTask.privateBytes)} to a peak of **${size(jotTask.peakPrivateBytes)}**. Afterwards it holds ${size(jotTask.keptBytes)} more than before, and its window never took longer than ${jotTask.freezeMs} ms to answer.${overText}`);
+}
+
 // ---- memory chart
 const W = 760, LEFT = 236, BAR = 400, ROW = 38, TOP = 58;
 const H = TOP + ROW * programs.length + 44;
@@ -92,7 +177,10 @@ fs.writeFileSync(path.join(root, 'assets/memory-comparison.svg'), `${svg.join('\
 
 // ---- scorecard cards
 const card = (json, out, caption) => execFileSync(process.execPath, [path.join(root, 'scripts/scorecard-svg.mjs'), json, path.join(root, 'assets/scorecards', out), caption], { stdio: 'inherit' });
-card(path.join(dir, 'jot-scorecard.json'), 'onemeg-jot.svg', 'onemeg weighing Jot, the example app');
+card(path.join(dir, 'jot-scorecard.json'), 'onemeg-jot.svg', 'onemeg weighing Jot, the example app, at rest and at work');
 card(path.join(dir, 'electron-scorecard.json'), 'onemeg-electron.svg', 'onemeg weighing an empty Electron window');
 card(path.join(dir, 'webview2-scorecard.json'), 'onemeg-webview2.svg', 'onemeg weighing an empty window that hosts the system web view');
-console.log('README, toolkit guide, chart and cards updated.');
+if (fs.existsSync(path.join(dir, 'jot-overload-scorecard.json'))) {
+  card(path.join(dir, 'jot-overload-scorecard.json'), 'onemeg-jot-overload.svg', 'onemeg weighing Jot with ten times the note it is built for');
+}
+console.log('README, toolkit guide, class guide, chart and cards updated.');

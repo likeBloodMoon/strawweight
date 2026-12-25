@@ -11,19 +11,19 @@ weighed by onemeg:
 <!-- comparison:start -->
 | Program | Shipped size | Idle memory | Processes |
 |---|---|---|---|
-| **Jot (native controls)** | **133 KB** | **1.26 MB** | 1 |
-| Notepad, as shipped on that machine | 352 KB | 2.07 MB | 1 |
-| Empty Windows Forms window (.NET, runtime not counted) | 177 KB | 5.05 MB | 1 |
-| Paint, as shipped on that machine | 856 KB | 7.85 MB | 1 |
-| Empty Electron window | 358 MB | 60.46 MB | 4 |
-| Empty window hosting the system web view (WebView2) | 2.32 MB | 62.21 MB | 7 |
+| **Jot (native controls)** | **136 KB** | **1.27 MB** | 1 |
+| Notepad, as shipped on that machine | 352 KB | 2.11 MB | 1 |
+| Empty Windows Forms window (.NET, runtime not counted) | 177 KB | 6.73 MB | 1 |
+| Paint, as shipped on that machine | 856 KB | 7.84 MB | 1 |
+| Empty Electron window | 358 MB | 57.89 MB | 4 |
+| Empty window hosting the system web view (WebView2) | 2.32 MB | 62.15 MB | 7 |
 
-From [one CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51685207178) on GitHub's `windows-latest` machine.
+From [one CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51692708098) on GitHub's `windows-latest` machine.
 <!-- comparison:end -->
 
-Everything that draws with the system's own controls is under 10 MB.
-Everything that brings a browser engine is near 60 MB before it shows
-anything. That gap is why the default memory budget is 10 MB.
+Everything that draws with the system's own controls is under 10 MB at
+rest. Everything that brings a browser engine is near 60 MB before it shows
+anything, which is over the at-rest limit of every weight class.
 
 These are six readings on one machine. For any toolkit not in the table,
 weigh an empty window before you commit to it.
@@ -39,7 +39,7 @@ your app pays for its own data and little else, and ships no UI code at all.
   Zig; Go's `syscall` if you accept Go's runtime in the file size.
 - **Cost:** the look is the system's look. Custom-drawn interfaces are your
   own work.
-- **Fits the default budget:** yes. This is the route the recipe takes.
+- **Fits:** every class. This is the route the recipe takes.
 
 ## 2. Small native libraries that draw with the system
 
@@ -58,7 +58,8 @@ screen is their code and their memory.
 - **Watch:** file size from the bundled renderer and fonts; memory from
   glyph caches and a full-window pixel buffer, which grows with window size
   and screen density.
-- **Fits:** the file budget is the hard one. Weigh an empty window first.
+- **Fits:** the file limit is the hard one in the utility class. Weigh an
+  empty window first.
 
 ## 4. Toolkits that draw on the GPU
 
@@ -67,7 +68,7 @@ Immediate-mode and retained toolkits that open a GPU surface.
 - **Watch:** a graphics device, swap chain buffers and shader caches are
   charged to the process before any content exists. Many repaint every
   frame unless told not to, which fails the idle-CPU budget.
-- **Fits:** rarely within the default memory budget. If the human wants
+- **Fits:** rarely within the utility class's memory. If the human wants
   this look, the budget conversation comes first.
 
 ## 5. A system web view
@@ -78,16 +79,16 @@ The app is a small native shell around the web view the system provides
 - **The trap:** the shell's file is small, so it looks light. The web view
   runs as several processes of its own. They are started by the app, so the
   scale counts them, and they are a browser engine.
-- **Fits:** no. The measured shell in the table is already over the file
-  budget on disk and about 60 MB in memory across several processes: the
-  same weight class as Electron.
+- **Fits:** no class. The measured shell in the table idles near 60 MB
+  across several processes, as heavy as Electron, and the largest at-rest
+  limit is 25 MB.
 
 ## 6. A bundled browser engine or a managed runtime
 
 Shipping a browser with the app, or a self-contained build of a managed
 runtime.
 
-- **Fits:** neither budget. The empty Electron window in the table ships at
+- **Fits:** no class. The empty Electron window in the table ships at
   hundreds of megabytes and idles near 60 MB. Out before the first line.
 
 ## What decides it
@@ -99,6 +100,13 @@ Two questions settle most choices:
 
 If both answers are no, the budget is realistic. If either is yes, weigh an
 empty window and look at the number before going further.
+
+A third question decides how the app behaves at work, and no toolkit
+answers it for you:
+
+3. **Can it show a long list or a large document without holding all of
+   it?** Look for a virtual list and for a way to draw only what is
+   visible. `discipline.md` explains why.
 
 ## Languages
 
@@ -112,6 +120,6 @@ The language matters less than what gets linked.
   the machine and you are allowed to rely on it; that is a deployment
   decision for the human. The empty Windows Forms window in the table is
   built that way: small on disk, a few megabytes in memory. Self-contained
-  builds carry the runtime and do not fit the file budget.
+  builds carry the runtime and do not fit the utility class on disk.
 - **Scripting languages with a bundled interpreter:** the interpreter is
   the app's size.

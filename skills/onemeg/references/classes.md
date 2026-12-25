@@ -1,0 +1,109 @@
+# Weight classes
+
+One number can't fit a tray clock and a file manager. A class is a full set
+of limits for one kind of program. The human picks the class; you build to
+it.
+
+| Class | For | Ships at | At rest | Peak | Kept | Startup |
+|---|---|---|---|---|---|---|
+| **utility** (default) | tray tools, scratchpads, single-purpose windows | 1 MB | 10 MB | 20 MB | 1 MB | 300 ms |
+| **document** | editors, viewers, file managers, search tools | 32 MB | 25 MB | 64 MB | 4 MB | 600 ms |
+| **media** | picture, audio and video programs | 96 MB | 25 MB | 150 MB | 8 MB | 600 ms |
+
+In every class: idle CPU under 0.5 % of one core, and no freeze longer than
+100 ms. An idle app must cost nothing and a window that stops answering is
+felt the same whatever the app is for.
+
+- **Ships at.** Everything the app needs to run.
+- **At rest.** Private memory with the window open and nothing loaded.
+- **Peak.** The most it holds at any moment: starting up, working, anything.
+- **Kept.** How much more it still holds after its work than before it.
+- **Startup.** Launch until the window is ready for input.
+
+`onemeg classes` prints this table.
+
+## Picking one
+
+Choose by what the app has to hold, not by how big you would like it to be.
+
+- It shows a little state and reacts to the user: **utility**.
+- It opens files or folders the user chose, of any size: **document**.
+- It holds decoded pictures, sound or video: **media**.
+
+If you're unsure, take the smaller class. Being over it is a useful finding;
+passing a class that is too roomy teaches nothing.
+
+Set it in `onemeg.json`:
+
+```json
+{ "class": "document" }
+```
+
+A single limit can be changed on purpose and wins over the class:
+
+```json
+{ "class": "document", "maxPeak": "128mb" }
+```
+
+That is the human's decision. Don't make it for them.
+
+## Where the numbers come from
+
+The limits are not guesses. CI weighs programs that are known for staying
+small while doing real work, and each limit is a round number with room
+above the heaviest of them in its class. An app that matches the old guard
+passes. One that is several times heavier does not.
+
+<!-- oldguard:start -->
+Each program open with nothing loaded, then holding a real document:
+
+| Program | Ships at | At rest | Holding the document | Peak | Startup | The document |
+|---|---|---|---|---|---|---|
+| Notepad, as shipped on that machine | 352 KB | 2.02 MB |  | 2.48 MB | 58 ms |  |
+| **utility class limit** | **1 MB** | **10 MB** | | **20 MB** | **300 ms** | |
+| 7-Zip File Manager | 5.63 MB | 2.25 MB | 4.14 MB | 4.29 MB | 455 ms | a folder of 5,000 files |
+| Notepad++ | 27.24 MB | 13.01 MB | 26.80 MB | 29.03 MB | 348 ms | a 5 MB text file |
+| SumatraPDF | 19.35 MB | 3.39 MB | 6.72 MB | 10.43 MB | 174 ms | a 300-page PDF |
+| **document class limit** | **32 MB** | **25 MB** | | **64 MB** | **600 ms** | |
+| Paint, as shipped on that machine | 856 KB | 7.62 MB | 132 MB | 132 MB | 22 ms | a 12-megapixel picture |
+| JPEGView | 10.33 MB |  | 39.99 MB | 39.99 MB | 15 ms | a 12-megapixel picture |
+| MPC-HC | 71.39 MB | 5.14 MB |  | 5.19 MB | 62 ms |  |
+| **media class limit** | **96 MB** | **25 MB** | | **150 MB** | **600 ms** | |
+
+And at work, where the work could be started and undone from a script:
+
+| Program | The task | At rest | Peak | Kept | Longest freeze |
+|---|---|---|---|---|---|
+| Notepad | a 100 KB note pasted in, then deleted | 2.04 MB | 2.48 MB | 448 KB | 37 ms |
+| **Jot**, this repo's example app | the same note, also saved to disk | 1.27 MB | 1.75 MB | 476 KB | 32 ms |
+| **utility class limit** | | **10 MB** | **20 MB** | **1 MB** | **100 ms** |
+| Notepad++ | a 5 MB text file opened, then closed | 13.15 MB | 29.01 MB | 2.13 MB | 28 ms |
+| **document class limit** | | **25 MB** | **64 MB** | **4 MB** | **100 ms** |
+
+Weighed in [this CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51692708098) on GitHub's `windows-latest` machine. Versions weighed: 7-Zip 26.06, Notepad++ 8.9.9.1, SumatraPDF 3.6.1, JPEGView 1.3.46, MPC-HC 2.8.7; all 64-bit.
+<!-- oldguard:end -->
+
+Reading the table:
+
+- **At rest** is the program open with nothing loaded. **Holding the
+  document** is the same program after opening the document named in the
+  last column, and **peak** is the most it held on the way there.
+- **Kept** and **freeze** need the program's work to be started and undone
+  from a script, without touching its window by hand. That was possible for
+  the rows that show them. The kept limits for the media class have no
+  reading behind them yet; they are the document class's figure doubled.
+- Everything (the file search tool) was weighed in two earlier runs and
+  left out. Its memory is its index of every file on the machine, and it
+  read 20.60 MB in [one run](https://github.com/likeBloodMoon/strawweight/actions/runs/51689695523)
+  and 26.44 MB in [the next](https://github.com/likeBloodMoon/strawweight/actions/runs/51691116585):
+  that says more about the machine than about the program.
+- All of it was weighed on GitHub's Windows machine. Memory differs a
+  little from one Windows version to the next, so treat each figure as one
+  measurement, not a constant.
+
+## Changing a class for a project
+
+If a project needs its own class, write the limits into `onemeg.json` one
+by one. Weigh a program of the same kind that you consider well made first,
+with the same document, and set the limits from what it does. That is the
+method used here.

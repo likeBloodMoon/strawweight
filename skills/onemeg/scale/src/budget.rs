@@ -5,11 +5,41 @@ use std::collections::BTreeMap;
 pub const KB: u64 = 1024;
 pub const MB: u64 = 1024 * 1024;
 
-pub const DEFAULT_MAX_FILE: u64 = MB;
-/// Between native windows (1 to 8 MB in CI) and browser-based ones (about 60 MB).
-/// See references/toolkits.md.
-pub const DEFAULT_MAX_MEMORY: u64 = 10 * MB;
+/// The same in every class: an app doing nothing must cost nothing, and a window
+/// that stops answering is felt the same whatever the app is for.
 pub const DEFAULT_MAX_CPU: f64 = 0.5;
+pub const DEFAULT_MAX_FREEZE_MS: u64 = 100;
+pub const DEFAULT_TASK_TIMEOUT: f64 = 120.0;
+
+/// A weight class: the limits that fit one kind of program. The numbers are round
+/// figures with room above the heaviest well-kept program of that kind weighed in CI;
+/// the readings and the reasoning are in references/classes.md.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Class {
+    pub name: &'static str,
+    pub about: &'static str,
+    /// Everything the app ships.
+    pub max_file: u64,
+    /// Private memory while doing nothing, with nothing open.
+    pub max_memory: u64,
+    /// The most private memory it may hold at any moment, startup and work included.
+    pub max_peak: u64,
+    /// How much more it may still hold after a task than before it.
+    pub max_kept: u64,
+    /// Time from launch until the window is ready for input.
+    pub max_startup_ms: u64,
+}
+
+pub const CLASSES: [Class; 3] = [
+    Class { name: "utility", about: "tray tools, scratchpads, single-purpose windows", max_file: MB, max_memory: 10 * MB, max_peak: 20 * MB, max_kept: MB, max_startup_ms: 300 },
+    Class { name: "document", about: "editors, viewers, file managers, search tools", max_file: 32 * MB, max_memory: 25 * MB, max_peak: 64 * MB, max_kept: 4 * MB, max_startup_ms: 600 },
+    Class { name: "media", about: "picture, audio and video programs", max_file: 96 * MB, max_memory: 25 * MB, max_peak: 150 * MB, max_kept: 8 * MB, max_startup_ms: 600 },
+];
+pub const DEFAULT_CLASS: &str = "utility";
+
+pub fn class(name: &str) -> Option<&'static Class> {
+    CLASSES.iter().find(|c| c.name.eq_ignore_ascii_case(name.trim()))
+}
 pub const DEFAULT_SETTLE: f64 = 5.0;
 pub const DEFAULT_SETTLE_MAX: f64 = 30.0;
 /// An app using less than this share of one core has finished starting up.
@@ -46,15 +76,25 @@ pub fn format_size(bytes: u64) -> String {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Budget {
+    pub class: &'static str,
     pub max_file: u64,
     pub max_memory: u64,
+    pub max_peak: u64,
+    pub max_kept: u64,
     pub max_cpu: f64,
-    pub max_startup_ms: Option<u64>,
+    pub max_freeze_ms: u64,
+    pub max_startup_ms: u64,
+}
+
+impl Budget {
+    pub fn of(c: &Class) -> Self {
+        Budget { class: c.name, max_file: c.max_file, max_memory: c.max_memory, max_peak: c.max_peak, max_kept: c.max_kept, max_cpu: DEFAULT_MAX_CPU, max_freeze_ms: DEFAULT_MAX_FREEZE_MS, max_startup_ms: c.max_startup_ms }
+    }
 }
 
 impl Default for Budget {
     fn default() -> Self {
-        Budget { max_file: DEFAULT_MAX_FILE, max_memory: DEFAULT_MAX_MEMORY, max_cpu: DEFAULT_MAX_CPU, max_startup_ms: None }
+        Budget::of(class(DEFAULT_CLASS).expect("the default class exists"))
     }
 }
 
@@ -70,6 +110,14 @@ pub struct Measurement {
     pub cpu_percent: Option<f64>,
     pub startup_ms: Option<u64>,
     pub process_count: usize,
+    /// The most private memory seen at any moment of the run.
+    pub peak_private: Option<u64>,
+    /// Private memory once the app has gone quiet again after the task.
+    pub after: Option<u64>,
+    /// Private memory still held after the task, beyond what was held before it.
+    pub kept: Option<u64>,
+    /// The longest a window of the app went without answering.
+    pub freeze_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -82,22 +130,29 @@ pub struct Verdict {
     pub pass: bool,
 }
 
-/// One verdict per measured metric that has a limit.
+/// One verdict per metric that was measured.
 pub fn judge(m: &Measurement, b: &Budget) -> Vec<Verdict> {
     let mut out = Vec::new();
-    if let Some(v) = m.file_bytes {
-        out.push(Verdict { metric: "file", value: format_size(v), limit: format_size(b.max_file), ratio: v as f64 / b.max_file.max(1) as f64, pass: v <= b.max_file });
-    }
-    if let Some(v) = m.private {
-        out.push(Verdict { metric: "memory", value: format_size(v), limit: format_size(b.max_memory), ratio: v as f64 / b.max_memory.max(1) as f64, pass: v <= b.max_memory });
-    }
+    let mut bytes = |metric: &'static str, value: Option<u64>, limit: u64| {
+        if let Some(v) = value {
+            out.push(Verdict { metric, value: format_size(v), limit: format_size(limit), ratio: v as f64 / limit.max(1) as f64, pass: v <= limit });
+        }
+    };
+    bytes("file", m.file_bytes, b.max_file);
+    bytes("memory", m.private, b.max_memory);
+    bytes("peak", m.peak_private, b.max_peak);
+    bytes("kept", m.kept, b.max_kept);
     if let Some(v) = m.cpu_percent {
         let ratio = if b.max_cpu > 0.0 { v / b.max_cpu } else if v > 0.0 { f64::INFINITY } else { 0.0 };
         out.push(Verdict { metric: "idle CPU", value: format!("{v:.1} %"), limit: format!("{:.1} %", b.max_cpu), ratio, pass: v <= b.max_cpu });
     }
-    if let (Some(v), Some(max)) = (m.startup_ms, b.max_startup_ms) {
-        out.push(Verdict { metric: "startup", value: format!("{v} ms"), limit: format!("{max} ms"), ratio: v as f64 / max.max(1) as f64, pass: v <= max });
-    }
+    let mut millis = |metric: &'static str, value: Option<u64>, limit: u64| {
+        if let Some(v) = value {
+            out.push(Verdict { metric, value: format!("{v} ms"), limit: format!("{limit} ms"), ratio: v as f64 / limit.max(1) as f64, pass: v <= limit });
+        }
+    };
+    millis("freeze", m.freeze_ms, b.max_freeze_ms);
+    millis("startup", m.startup_ms, b.max_startup_ms);
     out
 }
 
@@ -188,7 +243,7 @@ mod tests {
     }
 
     fn measured() -> Measurement {
-        Measurement { file_bytes: Some(200 * KB), private: Some(3 * MB), cpu_percent: Some(0.0), startup_ms: Some(40), process_count: 1, exact: true, ..Default::default() }
+        Measurement { file_bytes: Some(200 * KB), private: Some(3 * MB), cpu_percent: Some(0.0), process_count: 1, exact: true, ..Default::default() }
     }
 
     #[test]
@@ -204,22 +259,29 @@ mod tests {
         let over = |m: Measurement| judge(&m, &b).into_iter().filter(|v| !v.pass).map(|v| v.metric).collect::<Vec<_>>();
         assert_eq!(over(Measurement { file_bytes: Some(MB + 1), ..measured() }), vec!["file"]);
         assert_eq!(over(Measurement { private: Some(11 * MB), ..measured() }), vec!["memory"]);
+        assert_eq!(over(Measurement { peak_private: Some(21 * MB), ..measured() }), vec!["peak"]);
+        assert_eq!(over(Measurement { kept: Some(2 * MB), ..measured() }), vec!["kept"]);
         assert_eq!(over(Measurement { cpu_percent: Some(3.0), ..measured() }), vec!["idle CPU"]);
+        assert_eq!(over(Measurement { freeze_ms: Some(101), ..measured() }), vec!["freeze"]);
+        assert_eq!(over(Measurement { startup_ms: Some(301), ..measured() }), vec!["startup"]);
         assert!(over(Measurement { file_bytes: Some(MB), ..measured() }).is_empty(), "exactly at the limit is a pass");
-    }
-
-    #[test]
-    fn startup_is_only_judged_when_a_limit_is_set() {
-        let b = Budget { max_startup_ms: Some(30), ..Budget::default() };
-        let v = judge(&measured(), &b);
-        let s = v.iter().find(|x| x.metric == "startup").unwrap();
-        assert!(!s.pass);
     }
 
     #[test]
     fn unmeasured_metrics_are_not_judged() {
         let m = Measurement { file_bytes: Some(10), ..Default::default() };
         assert_eq!(judge(&m, &Budget::default()).len(), 1);
+    }
+
+    #[test]
+    fn classes_get_roomier_in_order_and_can_be_looked_up() {
+        assert_eq!(class("Document").unwrap().name, "document");
+        assert!(class("heavyweight").is_none());
+        for pair in CLASSES.windows(2) {
+            assert!(pair[0].max_file < pair[1].max_file && pair[0].max_memory <= pair[1].max_memory && pair[0].max_peak < pair[1].max_peak && pair[0].max_kept < pair[1].max_kept);
+        }
+        assert_eq!(Budget::default().class, "utility");
+        assert_eq!(Budget::of(class("media").unwrap()).max_peak, 150 * MB);
     }
 
     #[test]

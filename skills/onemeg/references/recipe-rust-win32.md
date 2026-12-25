@@ -86,6 +86,10 @@ app built this way uses no CPU.
 - **Saving.** Write to a temporary file and rename it over the old one, so
   a crash never leaves half a file. Save on a short delay after the last
   change and again on close.
+- **Copies.** Asking a control for its text gives you a second copy of it,
+  and converting that gives you a third. Jot reads the text where the text
+  box already holds it (`EM_GETHANDLE`, `LocalLock`) and writes it out in
+  16 KB pieces, so saving costs the same however long the note is.
 - **Timers.** `SetTimer` when needed, `KillTimer` when it fires.
 - **State.** The window procedure is a plain function. Keep handles in
   atomics or behind `SetWindowLongPtrW(GWLP_USERDATA)`, not in `static mut`.
@@ -96,3 +100,9 @@ app built this way uses no CPU.
 cargo build --release
 onemeg weigh target\release\yourapp.exe
 ```
+
+That weighs it at rest. Then write the task that makes it work and undo the
+work, name it in `onemeg.json`, and weigh again (`measuring.md`). Jot's is
+`example-app/task.ps1`: it finds the window from `ONEMEG_PID` and sends
+text straight to the text box, so it needs no keyboard, no mouse and no
+focus, and runs the same in CI as on a desk.

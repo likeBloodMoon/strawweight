@@ -1,7 +1,9 @@
 # The diet
 
-What to do when a metric is over. Find what changed since the last pass
-first; these are the usual causes.
+What to do when the file, the memory at rest, the idle CPU or the startup
+time is over. Find what changed since the last pass first; these are the
+usual causes. For peak, kept and freeze, which are about the app at work,
+see `discipline.md`.
 
 ## File size
 
@@ -92,5 +94,5 @@ eager initialisation all run before the first pixel.
 
 ## When the floor is too high
 
-If the empty window is already over budget, nothing above will fix it. The
-toolkit is the problem. Go back to `toolkits.md`.
+If the empty window is already over its class, nothing above will fix it.
+The toolkit is the problem. Go back to `toolkits.md`.

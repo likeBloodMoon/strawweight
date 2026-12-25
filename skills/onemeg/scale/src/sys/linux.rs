@@ -111,3 +111,27 @@ pub fn terminate(pid: u32) {
 }
 
 pub const MEMORY_SOURCE: &str = "private pages in RAM plus swap, from /proc/<pid>/smaps_rollup";
+
+/// Windows cannot be asked here, so freezes are not timed.
+pub const SEES_WINDOWS: bool = false;
+
+pub fn windows_of(_pids: &[u32]) -> Vec<usize> {
+    Vec::new()
+}
+
+pub fn ping(_window: usize, _give_up: Duration) -> Option<Duration> {
+    None
+}
+
+/// The command a task is run with, in a process group of its own so that everything
+/// it starts can be found and stopped with it.
+pub fn shell(command: &str) -> Command {
+    let mut c = Command::new("sh");
+    c.arg("-c").arg(command).process_group(0);
+    c
+}
+
+/// The process group a task started by `shell` runs in.
+pub fn task_group(task: &Child) -> u32 {
+    task.id()
+}

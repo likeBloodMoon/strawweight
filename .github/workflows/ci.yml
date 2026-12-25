@@ -46,17 +46,23 @@ jobs:
           cargo build --release --manifest-path skills/onemeg/scale/Cargo.toml
       - name: Build the example app
         run: cargo build --release --manifest-path skills/onemeg/example-app/Cargo.toml
-      - name: Weigh the example app
+      - name: Weigh the example app, at rest and at work
         shell: bash
         run: |
-          scale=skills/onemeg/scale/target/release/onemeg.exe
-          app=skills/onemeg/example-app/target/release/jot.exe
+          root=$PWD
+          # The task comes from example-app/onemeg.json: a long note pasted in, saved, deleted.
+          cd skills/onemeg/example-app
+          scale=../scale/target/release/onemeg.exe
+          note=$(cygpath -w "$RUNNER_TEMP/jot-scratch.txt")
           set +e
-          NO_COLOR=1 "$scale" weigh "$app" | tee scorecard.txt
+          NO_COLOR=1 "$scale" weigh target/release/jot.exe -- "$note" | tee "$root/scorecard.txt"
           code=${PIPESTATUS[0]}
-          "$scale" weigh "$app" --json > jot-scorecard.json
+          "$scale" weigh target/release/jot.exe --json -- "$note" > "$root/jot-scorecard.json"
+          # Ten times the load Jot is built for. Not judged: it shows where the design runs out.
+          "$scale" weigh target/release/jot.exe --json --task "powershell -NoProfile -ExecutionPolicy Bypass -File task.ps1 -Kilobytes 1000" -- "$note" > "$root/jot-overload-scorecard.json"
           set -e
-          { echo '### onemeg: example app (Jot) on Windows'; echo '```'; cat scorecard.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          cd "$root"
+          { echo '### onemeg: example app (Jot) on Windows, at rest and at work'; echo '```'; cat scorecard.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
       - name: "Baselines: the same empty window, built the common ways"
         if: always()
@@ -84,6 +90,13 @@ jobs:
             "Empty window hosting the system web view (WebView2)=webview2-scorecard.json" \
             "Empty Electron window=electron-scorecard.json" | tee baselines-table.md
           { echo '### onemeg: Jot next to the same window built other ways'; echo; cat baselines-table.md; } >> "$GITHUB_STEP_SUMMARY"
+      - name: "The old guard: lean classics, weighed to set the classes"
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/old-guard.sh skills/onemeg/scale/target/release/onemeg.exe
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -91,4 +104,5 @@ jobs:
           path: |
             scorecard.txt
             baselines-table.md
+            guard-versions.txt
             *-scorecard.json

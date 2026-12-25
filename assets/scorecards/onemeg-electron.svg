@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 252" width="820" height="252" role="img" aria-label="onemeg weighing an empty Electron window. over budget: file, memory">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 364" width="820" height="364" role="img" aria-label="onemeg weighing an empty Electron window. over budget: file, memory, peak, idle CPU, startup">
 <style>
 text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-size:14px}
 .cap{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;font-weight:600;fill:#e6edf3}
@@ -6,10 +6,10 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 .ok{fill:#3fb950}.bad{fill:#ff7b72}.okbg{fill:#12261e}.badbg{fill:#3c1618}
 .track{fill:#21262d}.okfill{fill:#3fb950}.badfill{fill:#f85149}
 </style>
-<rect width="820" height="252" rx="12" fill="#0d1117"/>
-<rect x=".5" y=".5" width="819" height="251" rx="11.5" fill="none" stroke="#30363d"/>
+<rect width="820" height="364" rx="12" fill="#0d1117"/>
+<rect x=".5" y=".5" width="819" height="363" rx="11.5" fill="none" stroke="#30363d"/>
 <text x="28" y="32" class="cap">onemeg weighing an empty Electron window</text>
-<text x="28" y="60" class="dim">onemeg · budget: file 1.00 MB · memory 10.00 MB · idle CPU 0.5 %</text>
+<text x="28" y="60" class="dim">onemeg · utility class</text>
 <rect x="28" y="91" width="52" height="22" rx="5" class="badbg"/>
 <text x="54" y="107" class="bad pill" text-anchor="middle">OVER</text>
 <text x="92" y="107" class="txt">file</text>
@@ -21,18 +21,42 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <rect x="28" y="121" width="52" height="22" rx="5" class="badbg"/>
 <text x="54" y="137" class="bad pill" text-anchor="middle">OVER</text>
 <text x="92" y="137" class="txt">memory</text>
-<text x="372" y="137" class="txt b" text-anchor="end">60.46 MB</text>
+<text x="372" y="137" class="txt b" text-anchor="end">57.89 MB</text>
 <rect x="392" y="126" width="230" height="12" rx="6" class="track"/>
 <rect x="392" y="126" width="230.0" height="12" rx="6" class="badfill"/>
 <path d="M626 125l9 7-9 7z" class="badfill"/>
 <text x="640" y="137" class="dim">of 10.00 MB</text>
-<rect x="28" y="151" width="52" height="22" rx="5" class="okbg"/>
-<text x="54" y="167" class="ok pill" text-anchor="middle">PASS</text>
-<text x="92" y="167" class="txt">idle CPU</text>
-<text x="372" y="167" class="txt b" text-anchor="end">0.3 %</text>
+<rect x="28" y="151" width="52" height="22" rx="5" class="badbg"/>
+<text x="54" y="167" class="bad pill" text-anchor="middle">OVER</text>
+<text x="92" y="167" class="txt">peak</text>
+<text x="372" y="167" class="txt b" text-anchor="end">57.91 MB</text>
 <rect x="392" y="156" width="230" height="12" rx="6" class="track"/>
-<rect x="392" y="156" width="142.6" height="12" rx="6" class="okfill"/>
-<text x="640" y="167" class="dim">of 0.5 %</text>
-<text x="92" y="196" class="dim">4 processes · 262 MB in RAM counting shared libraries · committed 85.46 MB</text>
-<text x="28" y="228" class="bad b">over budget: file, memory</text>
+<rect x="392" y="156" width="230.0" height="12" rx="6" class="badfill"/>
+<path d="M626 155l9 7-9 7z" class="badfill"/>
+<text x="640" y="167" class="dim">of 20.00 MB</text>
+<rect x="28" y="181" width="52" height="22" rx="5" class="badbg"/>
+<text x="54" y="197" class="bad pill" text-anchor="middle">OVER</text>
+<text x="92" y="197" class="txt">idle CPU</text>
+<text x="372" y="197" class="txt b" text-anchor="end">1.2 %</text>
+<rect x="392" y="186" width="230" height="12" rx="6" class="track"/>
+<rect x="392" y="186" width="230.0" height="12" rx="6" class="badfill"/>
+<path d="M626 185l9 7-9 7z" class="badfill"/>
+<text x="640" y="197" class="dim">of 0.5 %</text>
+<rect x="28" y="211" width="52" height="22" rx="5" class="okbg"/>
+<text x="54" y="227" class="ok pill" text-anchor="middle">PASS</text>
+<text x="92" y="227" class="txt">freeze</text>
+<text x="372" y="227" class="txt b" text-anchor="end">0 ms</text>
+<rect x="392" y="216" width="230" height="12" rx="6" class="track"/>
+<text x="640" y="227" class="dim">of 100 ms</text>
+<rect x="28" y="241" width="52" height="22" rx="5" class="badbg"/>
+<text x="54" y="257" class="bad pill" text-anchor="middle">OVER</text>
+<text x="92" y="257" class="txt">startup</text>
+<text x="372" y="257" class="txt b" text-anchor="end">376 ms</text>
+<rect x="392" y="246" width="230" height="12" rx="6" class="track"/>
+<rect x="392" y="246" width="230.0" height="12" rx="6" class="badfill"/>
+<path d="M626 245l9 7-9 7z" class="badfill"/>
+<text x="640" y="257" class="dim">of 300 ms</text>
+<text x="92" y="286" class="dim">weighed at rest only, no task was given · 4 processes</text>
+<text x="92" y="308" class="dim">260 MB in RAM counting shared libraries · committed 83.03 MB</text>
+<text x="28" y="340" class="bad b">over budget: file, memory, peak, idle CPU, startup</text>
 </svg>

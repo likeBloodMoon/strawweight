@@ -1,5 +1,7 @@
 //! onemeg: a scale for desktop apps. Starts the app, lets it settle, weighs the file,
-//! the idle memory of everything it started and the CPU it burns doing nothing.
+//! the idle memory of everything it started and the CPU it burns doing nothing. Given a
+//! task, it also weighs the app at work: the most it held, what it kept afterwards and
+//! how long its window stopped answering.
 
 mod args;
 mod budget;
@@ -19,6 +21,10 @@ fn main() -> ExitCode {
     match args::parse(&argv) {
         Ok(Command::Help) => {
             println!("{}", args::USAGE);
+            ExitCode::SUCCESS
+        }
+        Ok(Command::Classes) => {
+            println!("{}", report::classes());
             ExitCode::SUCCESS
         }
         Ok(Command::Version) => {
@@ -84,7 +90,7 @@ fn weigh(a: &Args) -> Result<bool, String> {
     let mut notes = Vec::new();
 
     if !a.file_only {
-        measure_running(a, timing, &mut m, &mut notes)?;
+        measure_running(a, &timing, &mut m, &mut notes)?;
     }
 
     let verdicts = budget::judge(&m, &budget);
@@ -98,89 +104,110 @@ fn weigh(a: &Args) -> Result<bool, String> {
 }
 
 /// CPU time each process has used so far.
-fn cpu_now(pids: &[u32]) -> BTreeMap<u32, Duration> {
-    sys::stats(pids).into_iter().map(|(pid, s)| (pid, s.cpu)).collect()
+fn cpu_now(stats: &[(u32, sys::Stat)]) -> BTreeMap<u32, Duration> {
+    stats.iter().map(|(pid, s)| (*pid, s.cpu)).collect()
 }
 
-fn measure_running(a: &Args, timing: args::Timing, m: &mut Measurement, notes: &mut Vec<String>) -> Result<(), String> {
-    let started = Instant::now();
-    let mut launched = None;
-    let mut tracker = match a.pid {
-        Some(pid) => sys::Tracker::new(pid, 0),
-        None => {
-            let app = a.app.as_ref().expect("checked by the parser");
-            let l = sys::launch(app, &a.app_args).map_err(|e| format!("could not start {}: {e}", app.display()))?;
-            m.startup_ms = l.startup.map(|d| d.as_millis() as u64);
-            let t = sys::Tracker::new(l.child.id(), l.group);
-            launched = Some(l);
-            t
+/// What the app cost over one stretch of doing nothing.
+struct Reading {
+    private: u64,
+    resident: u64,
+    cpu_percent: Option<f64>,
+    last: Vec<(u32, sys::Stat)>,
+}
+
+/// One app being weighed: the family of processes, and the most they have held so far.
+struct Run<'a> {
+    a: &'a Args,
+    tracker: sys::Tracker,
+    launched: Option<sys::Launched>,
+    started: Instant,
+    /// The most private memory seen in any look.
+    peak: u64,
+    watch: Option<sys::FreezeWatch>,
+    in_task: bool,
+}
+
+impl Run<'_> {
+    /// Look at the app once: who belongs to it now and what each process costs.
+    fn look(&mut self) -> Result<Vec<(u32, sys::Stat)>, String> {
+        // One look can miss a family in the instant a launcher hands over to its child,
+        // so only believe "gone" after a few looks in a row.
+        for attempt in 0..5 {
+            let all = sys::procs().map_err(|e| format!("could not list processes: {e}"))?;
+            self.tracker.update(&all);
+            if !self.tracker.is_empty() {
+                break;
+            }
+            if attempt < 4 {
+                std::thread::sleep(Duration::from_millis(30));
+            }
         }
-    };
+        if self.tracker.is_empty() {
+            let exit = self.launched.as_mut().and_then(|l| {
+                let status = l.child.try_wait().ok().flatten();
+                status.or_else(|| {
+                    std::thread::sleep(Duration::from_millis(50));
+                    l.child.try_wait().ok().flatten()
+                })
+            });
+            let after = self.started.elapsed().as_secs_f64();
+            return Err(match (self.a.pid, exit, self.in_task) {
+                (_, _, true) => "the app exited while the task was running. A task has to leave the app open, so that what it kept can be weighed".to_string(),
+                (Some(pid), _, _) => format!("no running process has the id {pid}"),
+                (None, Some(status), _) => format!("the app exited ({status}) after {after:.1} s, before it could be weighed. A scale needs it to keep running: start it the way a user would, or pass what it needs after --"),
+                (None, None, _) => format!("the app was gone after {after:.1} s, before it could be weighed"),
+            });
+        }
+        let pids = self.tracker.pids();
+        let stats = sys::stats(&pids);
+        self.peak = self.peak.max(stats.iter().map(|(_, s)| s.private).sum());
+        if let Some(watch) = &self.watch {
+            watch.follow(&pids);
+        }
+        Ok(stats)
+    }
 
-    let result = (|| -> Result<(), String> {
-        let refresh = |tracker: &mut sys::Tracker, launched: &mut Option<sys::Launched>| -> Result<(), String> {
-            // One look can miss a family in the instant a launcher hands over to its child,
-            // so only believe "gone" after a few looks in a row.
-            for attempt in 0..5 {
-                let all = sys::procs().map_err(|e| format!("could not list processes: {e}"))?;
-                tracker.update(&all);
-                if !tracker.is_empty() {
-                    break;
-                }
-                if attempt < 4 {
-                    std::thread::sleep(Duration::from_millis(30));
-                }
-            }
-            if tracker.is_empty() {
-                let exit = launched.as_mut().and_then(|l| {
-                    let status = l.child.try_wait().ok().flatten();
-                    status.or_else(|| {
-                        std::thread::sleep(Duration::from_millis(50));
-                        l.child.try_wait().ok().flatten()
-                    })
-                });
-                return Err(match (a.pid, exit) {
-                    (Some(pid), _) => format!("no running process has the id {pid}"),
-                    (None, Some(status)) => format!("the app exited ({status}) after {:.1} s, before it could be weighed. A scale needs it to keep running: start it the way a user would, or pass what it needs after --", started.elapsed().as_secs_f64()),
-                    (None, None) => format!("the app was gone after {:.1} s, before it could be weighed", started.elapsed().as_secs_f64()),
-                });
-            }
-            Ok(())
-        };
-
-        // Let it finish starting up. Poll quickly so short-lived launchers are seen before they leave.
+    /// Wait until the app has stopped working: at least `settle`, then for as long as it
+    /// is still busy, within reason. Weighing it sooner would charge its work to "idle".
+    fn quiet(&mut self, timing: &args::Timing, notes: &mut Vec<String>, after_task: bool) -> Result<(), String> {
         let settle = Duration::from_secs_f64(timing.settle);
         let settle_max = Duration::from_secs_f64(timing.settle_max);
+        let step = Duration::from_millis(100);
         let t0 = Instant::now();
+        // Look often, so short-lived launchers are seen before they leave.
         loop {
-            refresh(&mut tracker, &mut launched)?;
+            self.look()?;
             if t0.elapsed() >= settle {
                 break;
             }
-            std::thread::sleep(Duration::from_millis(100).min(settle.saturating_sub(t0.elapsed())));
+            std::thread::sleep(step.min(settle.saturating_sub(t0.elapsed())));
         }
-
-        // A heavy app can still be loading after the minimum wait. Weighing it then would
-        // charge its startup to "idle", so wait until it has gone quiet, within reason.
         while t0.elapsed() < settle_max {
-            let before = cpu_now(&tracker.pids());
+            let before = cpu_now(&self.look()?);
             let window = Duration::from_secs(1).min(settle_max.saturating_sub(t0.elapsed()));
             let w0 = Instant::now();
-            std::thread::sleep(window);
-            refresh(&mut tracker, &mut launched)?;
-            let after = cpu_now(&tracker.pids());
+            while w0.elapsed() < window {
+                std::thread::sleep(step.min(window.saturating_sub(w0.elapsed())));
+                self.look()?;
+            }
+            let after = cpu_now(&self.look()?);
             let used: f64 = after.iter().filter_map(|(pid, end)| before.get(pid).map(|start| end.saturating_sub(*start).as_secs_f64())).sum();
             let wall = w0.elapsed().as_secs_f64();
             if wall <= 0.0 || used / wall * 100.0 <= budget::QUIET_CPU_PERCENT {
                 break;
             }
             if t0.elapsed() >= settle_max {
-                notes.push(format!("still busy after {:.0} s of waiting; weighed anyway", settle_max.as_secs_f64()));
+                let secs = settle_max.as_secs_f64();
+                notes.push(if after_task { format!("still busy {secs:.0} s after the task; weighed anyway") } else { format!("still busy after {secs:.0} s of waiting; weighed anyway") });
             }
         }
+        Ok(())
+    }
 
-        // Measure.
-        let sample = Duration::from_secs_f64(timing.sample);
+    /// Weigh the app while it does nothing.
+    fn sample(&mut self, seconds: f64) -> Result<Reading, String> {
+        let sample = Duration::from_secs_f64(seconds);
         let s0 = Instant::now();
         let (mut privates, mut residents) = (Vec::new(), Vec::new());
         let mut first: BTreeMap<u32, Duration> = BTreeMap::new();
@@ -188,8 +215,7 @@ fn measure_running(a: &Args, timing: args::Timing, m: &mut Measurement, notes: &
         let (mut first_at, mut last_at) = (None, Instant::now());
         let mut final_stats = Vec::new();
         loop {
-            refresh(&mut tracker, &mut launched)?;
-            let stats = sys::stats(&tracker.pids());
+            let stats = self.look()?;
             if !stats.is_empty() {
                 let now = Instant::now();
                 first_at.get_or_insert(now);
@@ -210,31 +236,130 @@ fn measure_running(a: &Args, timing: args::Timing, m: &mut Measurement, notes: &
         if final_stats.is_empty() {
             return Err("the app's processes could not be read (not allowed, or they exited)".into());
         }
-
-        m.private = Some(median(privates));
-        m.resident = Some(median(residents));
-        m.peak = Some(final_stats.iter().map(|(_, s)| s.peak).sum());
-        m.committed = final_stats.iter().map(|(_, s)| s.committed).sum::<Option<u64>>();
-        m.exact = final_stats.iter().all(|(_, s)| s.exact);
-        m.process_count = final_stats.len();
+        let mut cpu_percent = None;
         if let Some(first_at) = first_at {
             let wall = last_at.duration_since(first_at).as_secs_f64();
             if wall > 0.0 {
                 let used: f64 = last.iter().map(|(pid, end)| end.saturating_sub(first[pid]).as_secs_f64()).sum();
-                m.cpu_percent = Some(used / wall * 100.0);
+                cpu_percent = Some(used / wall * 100.0);
             }
         }
+        Ok(Reading { private: median(privates), resident: median(residents), cpu_percent, last: final_stats })
+    }
+
+    /// Run the command that makes the app work, watching the app the whole time.
+    fn task(&mut self, command: &str, timeout: f64) -> Result<(), String> {
+        let pids = self.tracker.pids();
+        let root = self.launched.as_ref().map(|l| l.child.id()).or(self.a.pid);
+        let main = root.filter(|pid| pids.contains(pid)).or(pids.first().copied()).unwrap_or(0);
+        let all: Vec<String> = pids.iter().map(u32::to_string).collect();
+        let mut child = sys::shell(command)
+            .env("ONEMEG_PID", main.to_string())
+            .env("ONEMEG_PIDS", all.join(" "))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .map_err(|e| format!("could not start the task: {e}"))?;
+        self.in_task = true;
+        // The command is usually a shell that starts the real script. Follow everything
+        // it starts, so that stopping the task stops all of it.
+        let mut family = sys::Tracker::new(child.id(), sys::task_group(&child));
+        let t0 = Instant::now();
+        let outcome = loop {
+            if let Ok(all) = sys::procs() {
+                family.update(&all);
+            }
+            if let Err(e) = self.look() {
+                break Err(e);
+            }
+            match child.try_wait() {
+                Ok(Some(status)) if status.success() => break Ok(()),
+                Ok(Some(status)) => break Err(format!("the task failed ({status}), so there is nothing fair to weigh: {command}")),
+                Ok(None) => {}
+                Err(e) => break Err(format!("could not follow the task: {e}")),
+            }
+            if t0.elapsed().as_secs_f64() >= timeout {
+                break Err(format!("the task was still running after {timeout:.0} s (--task-timeout to allow more): {command}"));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        if outcome.is_err() {
+            // A task left running would go on driving the app, and would hold this
+            // program's output open for whoever is reading it.
+            if let Ok(all) = sys::procs() {
+                family.update(&all);
+            }
+            for pid in family.pids() {
+                sys::terminate(pid);
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        self.in_task = false;
+        outcome
+    }
+
+    fn weigh(&mut self, timing: &args::Timing, m: &mut Measurement, notes: &mut Vec<String>) -> Result<(), String> {
+        self.quiet(timing, notes, false)?;
+
+        // Startup is over: from here on, a window that stops answering is a freeze.
+        self.watch = sys::FreezeWatch::start();
+        let idle = self.sample(timing.sample)?;
+        m.private = Some(idle.private);
+        m.resident = Some(idle.resident);
+        m.cpu_percent = idle.cpu_percent;
+        let mut last = idle.last;
+
+        if let Some(command) = &timing.task {
+            self.task(command, timing.task_timeout)?;
+            self.quiet(timing, notes, true)?;
+            let after = self.sample(timing.sample)?;
+            m.after = Some(after.private);
+            m.kept = Some(after.private.saturating_sub(idle.private));
+            last = after.last;
+        }
+
+        m.peak_private = Some(self.peak);
+        m.freeze_ms = self.watch.take().and_then(sys::FreezeWatch::finish).map(|d| d.as_millis() as u64);
+        m.peak = Some(last.iter().map(|(_, s)| s.peak).sum());
+        m.committed = last.iter().map(|(_, s)| s.committed).sum::<Option<u64>>();
+        m.exact = last.iter().all(|(_, s)| s.exact);
+        m.process_count = last.len();
         if !m.exact {
             notes.push("memory is a looser number than usual on this system; treat it as an upper bound".into());
         }
+        if timing.task.is_some() && sys::SEES_WINDOWS && m.freeze_ms.is_none() {
+            notes.push("the app showed no window, so there was no freeze to time".into());
+        }
         Ok(())
-    })();
+    }
+}
 
-    if let Some(mut l) = launched {
+fn measure_running(a: &Args, timing: &args::Timing, m: &mut Measurement, notes: &mut Vec<String>) -> Result<(), String> {
+    let started = Instant::now();
+    let mut launched = None;
+    let tracker = match a.pid {
+        Some(pid) => sys::Tracker::new(pid, 0),
+        None => {
+            let app = a.app.as_ref().expect("checked by the parser");
+            let l = sys::launch(app, &a.app_args).map_err(|e| format!("could not start {}: {e}", app.display()))?;
+            m.startup_ms = l.startup.map(|d| d.as_millis() as u64);
+            let t = sys::Tracker::new(l.child.id(), l.group);
+            launched = Some(l);
+            t
+        }
+    };
+    let mut run = Run { a, tracker, launched, started, peak: 0, watch: None, in_task: false };
+    let result = run.weigh(timing, m, notes);
+    if let Some(watch) = run.watch.take() {
+        watch.finish();
+    }
+
+    if let Some(mut l) = run.launched {
         if a.keep && result.is_ok() {
             notes.push(format!("left running, process id {}", l.child.id()));
         } else {
-            for pid in tracker.pids() {
+            for pid in run.tracker.pids() {
                 sys::terminate(pid);
             }
             let _ = l.child.kill();
