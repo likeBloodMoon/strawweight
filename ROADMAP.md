@@ -4,6 +4,10 @@
 
 - onebar skill, page-weight scale (folder and live URL), example site.
 - onemeg skill, app scale (Windows and Linux), example app.
+- onemeg weighs an app at work: a task, then peak memory, memory kept and
+  the longest freeze.
+- Weight classes (utility, document, media), set from lean classic programs
+  weighed in CI.
 - CI on Linux and Windows.
 
 ## 0.2 — proof
@@ -13,6 +17,11 @@ The claims need public numbers behind them.
 - **More baselines.** Electron, a WebView2 shell and Windows Forms are
   weighed in CI now. Next: Tauri, Qt, Flutter, WPF and a self-contained
   .NET build, each as an empty window.
+- **A document-class example.** A viewer that opens a file far larger than
+  its memory budget, built with the techniques in the discipline chapter,
+  with its task and scorecard. Jot only shows the utility class.
+- **More of the old guard at work.** Kept and freeze readings for more
+  document programs and for the media class, which has none yet.
 - **With and without.** The same prompt given to an agent with and without
   each skill, both results weighed, both scorecards published.
 - **First release.** The release workflow is in place: tagging `v0.1.0`
@@ -35,7 +44,8 @@ The claims need public numbers behind them.
 
 - onebar: say where the weight could come off (an image that would be a
   third the size as AVIF, a font that could be subset).
-- onemeg: weigh an app under use, by replaying a short script of input.
+- onemeg: time freezes on Linux, and a ready-made task for apps that can
+  only be driven by keyboard and mouse.
 - A third skill on the same rule, if there is a budget worth enforcing:
   command-line tools (file size and startup time) is the likely one.
 

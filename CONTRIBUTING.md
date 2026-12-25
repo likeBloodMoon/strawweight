@@ -26,13 +26,16 @@ The onemeg tests on Linux need a C compiler (`cc`) for their stand-in apps.
   that is a bug.
 - **A toolkit baseline.** An empty window in a toolkit, built in CI and
   weighed, with the scorecard.
-- **A recipe.** A small, complete app that passes the default onemeg
-  budget, in a language or style the existing one doesn't cover.
+- **A recipe.** A small, complete app that passes its weight class with a
+  task, in a language or style the existing one doesn't cover.
+- **An old-guard reading.** A program known for staying small, added to
+  `scripts/old-guard.sh` with a document and, if its work can be driven
+  from a script, a task. The class limits are set from these.
 
 ## Refreshing the README's numbers
 
-The comparison table, the chart and the scorecard images come from one CI
-run. To refresh them:
+The comparison table, the old-guard tables, the chart and the scorecard
+images come from one CI run. To refresh them:
 
 ```
 gh run download <run id> --name windows-scorecards --dir scorecards

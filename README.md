@@ -30,13 +30,14 @@ Jot, the example app in this repo, idles at **1.26 MB**. An empty Electron windo
 | | Budget | Scale |
 |---|---|---|
 | **onebar** | Web pages that load on one bar of signal: **100 kB and 10 requests per page**, nothing from other servers | One Node file, no dependencies |
-| **onemeg** | Desktop apps that are shockingly small: **1 MB on disk, under 10 MB of memory when idle, no idle CPU** | A small native program, no dependencies |
+| **onemeg** | Desktop apps built the way programs were when memory was scarce. A budget by weight class; for a utility, **1 MB on disk, under 10 MB of memory at rest, no idle CPU**, and limits on what it holds at work, what it keeps afterwards and how long its window may stall | A small native program, no dependencies |
 
 ## How it works
 
 1. **You own the budget.** The defaults above apply until you put your own
-   numbers in `onebar.json` or `onemeg.json`. The agent is told it may never
-   raise them, add exceptions or look for a way round.
+   numbers, or for onemeg a [weight class](#weight-classes), in
+   `onebar.json` or `onemeg.json`. The agent is told it may never raise
+   them, add exceptions or look for a way round.
 2. **The agent builds to it.** Each skill is a short set of instructions and
    a worked example: plan the weight before writing code, weigh after every
    change that could add some, fix the heaviest thing first.
@@ -50,14 +51,17 @@ Jot, the example app in this repo, idles at **1.26 MB**. An empty Electron windo
 
 <p align="center"><img src="assets/scorecards/onebar-over.svg" width="780" alt="onebar scorecard for a test page with a 412 kB image, a 96 kB script and a 48 kB stylesheet: 556 kB, over the 100 kB budget."></p>
 
-<p align="center"><img src="assets/scorecards/onemeg-jot.svg" width="780" alt="onemeg scorecard for Jot on Windows: file, memory and idle CPU all pass."></p>
+<p align="center"><img src="assets/scorecards/onemeg-jot.svg" width="780" alt="onemeg scorecard for Jot on Windows, weighed at rest and at work: file, memory, peak, kept, idle CPU, freeze and startup all pass the utility class."></p>
 
-<p align="center"><img src="assets/scorecards/onemeg-electron.svg" width="780" alt="onemeg scorecard for an empty Electron window on Windows, judged against the default budget."></p>
+<p align="center"><img src="assets/scorecards/onemeg-jot-overload.svg" width="780" alt="onemeg scorecard for Jot given ten times the note it is built for: over the utility class on kept memory and on freeze."></p>
+
+<p align="center"><img src="assets/scorecards/onemeg-electron.svg" width="780" alt="onemeg scorecard for an empty Electron window on Windows, judged against the utility class."></p>
 
 The second card is a test page that carries a 412 kB image, a 96 kB script
-and a 48 kB stylesheet. The other three are real programs: the example site
-and example app in this repository, and an empty Electron window, the last
-two weighed on GitHub's Windows machine.
+and a 48 kB stylesheet. The others are real programs: the example site and
+example app in this repository, the same app given ten times the work it is
+built for, and an empty Electron window. The last three were weighed on
+GitHub's Windows machine.
 
 In a terminal the same scorecard prints as plain text:
 
@@ -100,6 +104,56 @@ The two browser-based rows trade places from run to run; both stay near
 60 MB. The baselines are in [`baselines/`](baselines) and are rebuilt and
 weighed on every change.
 
+## Small at work, not only at rest
+
+An empty window that is small proves little. Programs written when a whole
+computer had a few megabytes stayed small while they worked, handed memory
+back when a document closed, and never left you looking at a frozen window.
+onemeg weighs for that. Give it a task, a script that makes the app do its
+real work and then undo it, and it adds three readings:
+
+| Reading | What it is | What going over means |
+|---|---|---|
+| **peak** | the most memory the app held at any moment | it holds more than it shows |
+| **kept** | what it still holds after the work is undone | something isn't freed, or a cache has no limit |
+| **freeze** | the longest its window went without answering | slow work on the window's own thread |
+
+<!-- atwork:start -->
+The reading for Jot is filled in from CI by `scripts/update-readme.mjs`.
+<!-- atwork:end -->
+
+The skill teaches the agent the techniques that keep those three low: hold
+what is on screen and not what is on disk, stream instead of loading whole
+files, one copy of everything, load on first use, cap every cache, slice
+long work so the window always answers.
+[The old discipline](skills/onemeg/references/discipline.md) is the chapter.
+
+## Weight classes
+
+A tray clock and a file manager can't share one number. You pick the class
+that fits the app, and the agent builds to all of its limits.
+
+| Class | For | Ships at | At rest | Peak | Kept | Startup |
+|---|---|---|---|---|---|---|
+| **utility** (default) | tray tools, scratchpads, single-purpose windows | 1 MB | 10 MB | 20 MB | 1 MB | 300 ms |
+| **document** | editors, viewers, file managers, search tools | 32 MB | 25 MB | 64 MB | 4 MB | 600 ms |
+| **media** | picture, audio and video programs | 96 MB | 25 MB | 150 MB | 8 MB | 600 ms |
+
+In every class: idle CPU under 0.5 % of one core, and no freeze over 100 ms.
+
+The limits are not guesses. CI weighs programs known for staying small
+while doing real work, and each limit is a round number with room above the
+heaviest of them in its class.
+
+<!-- oldguard:start -->
+The readings are filled in from CI by `scripts/update-readme.mjs`.
+<!-- oldguard:end -->
+
+Kept and freeze need a program's work to be driven from a script without
+touching its window, which was possible for the rows that show them. The
+media class's kept limit has no reading behind it yet.
+[How the classes were set](skills/onemeg/references/classes.md).
+
 ## Install
 
 **Claude Code**
@@ -136,6 +190,9 @@ node skills/onebar/scripts/weigh.mjs https://example.com/
 # a desktop app: start it, let it settle, weigh it and everything it starts
 cargo build --release --manifest-path skills/onemeg/scale/Cargo.toml
 skills/onemeg/scale/target/release/onemeg weigh path/to/app.exe
+
+# the same app at work, judged as a document app
+skills/onemeg/scale/target/release/onemeg weigh path/to/app.exe --class document --task "powershell -File open-and-close.ps1"
 ```
 
 `--json` on either gives a machine-readable report. `--help` lists the rest.
@@ -151,8 +208,11 @@ skills/onemeg/scale/target/release/onemeg weigh path/to/app.exe
 `onemeg.json`
 
 ```json
-{ "maxFile": "1mb", "maxMemory": "10mb", "maxCpu": 0.5 }
+{ "class": "document", "task": "powershell -File open-and-close.ps1", "maxPeak": "128mb" }
 ```
+
+The class sets every limit, `task` is the work the app is weighed at, and a
+single limit such as `maxPeak` overrides the class on purpose.
 
 ## What gets counted
 
@@ -167,7 +227,10 @@ Requests to other servers fail the page by default.
 **onemeg** starts the app, waits until it has gone quiet, then samples for
 a few seconds while nobody touches it. Memory is private memory in RAM, the
 number Task Manager shows, summed over every process the app started, so a
-web view or helper process can't hide. It runs on Windows and Linux.
+web view or helper process can't hide. Given a task, it runs it while
+watching the app, waits for quiet again and weighs what is left; on Windows
+it also times how long each window takes to answer. It runs on Windows and
+Linux.
 [Full detail](skills/onemeg/references/measuring.md).
 
 ## The examples
@@ -182,7 +245,8 @@ Each skill carries a worked example the agent can study.
   screenshot above is heavier than the page it shows.
 - [`skills/onemeg/example-app`](skills/onemeg/example-app): Jot, a
   scratchpad that saves itself, written against the controls Windows
-  already has loaded. One source file, no dependencies.
+  already has loaded. One source file, no dependencies, and a task script
+  that weighs it at work.
 
 ## Why "strawweight"
 
@@ -195,8 +259,8 @@ Version 0.1.
 
 - onebar: 32 tests, covering folder mode, live-URL mode and the command
   line.
-- onemeg scale: 37 tests on Linux, plus Windows tests that run in CI on a
-  Windows machine.
+- onemeg scale: 48 tests on Linux and 32 on Windows, where a stand-in
+  window that stalls on purpose proves the freeze reading. Both run in CI.
 - Every number in this README was measured in this repository's own tests
   and CI runs. Nothing is estimated.
 

@@ -92,6 +92,8 @@ mod app {
     #[link(name = "kernel32")]
     extern "system" {
         fn GetModuleHandleW(name: *const u16) -> Handle;
+        fn LocalLock(memory: Handle) -> *mut c_void;
+        fn LocalUnlock(memory: Handle) -> i32;
     }
 
     const WS_OVERLAPPEDWINDOW: u32 = 0x00CF_0000;
@@ -114,6 +116,7 @@ mod app {
     const WM_TIMER: u32 = 0x0113;
     const EN_CHANGE: usize = 0x0300;
     const EM_SETSEL: u32 = 0x00B1;
+    const EM_GETHANDLE: u32 = 0x00BD;
     const EM_SETLIMITTEXT: u32 = 0x00C5;
     const EM_SETMARGINS: u32 = 0x00D3;
     const EC_BOTH_MARGINS: usize = 0x0003;
@@ -148,8 +151,35 @@ mod app {
         base.join("Jot").join("jot.txt")
     }
 
-    fn load() -> String {
-        std::fs::read_to_string(notes_file()).unwrap_or_default().replace("\r\n", "\n").replace('\n', "\r\n")
+    /// The saved note as the text box wants it: UTF-16 with Windows line ends, built in
+    /// one pass so the note is never held in more copies than it has to be.
+    fn load() -> Vec<u16> {
+        let bytes = std::fs::read(notes_file()).unwrap_or_default();
+        let mut wide = Vec::with_capacity(bytes.len() + bytes.len() / 32 + 1);
+        let mut unit = [0u16; 2];
+        for c in String::from_utf8_lossy(&bytes).chars() {
+            match c {
+                '\r' => {}
+                '\n' => wide.extend_from_slice(&[13, 10]),
+                c => wide.extend_from_slice(c.encode_utf16(&mut unit)),
+            }
+        }
+        wide.push(0);
+        wide
+    }
+
+    /// Write text to a file as UTF-8 with plain line ends, a small piece at a time.
+    fn write_note(path: &std::path::Path, text: &[u16]) -> std::io::Result<()> {
+        use std::io::Write;
+        let mut out = std::io::BufWriter::with_capacity(16 * 1024, std::fs::File::create(path)?);
+        let mut utf8 = [0u8; 4];
+        for c in char::decode_utf16(text.iter().copied()) {
+            let c = c.unwrap_or(char::REPLACEMENT_CHARACTER);
+            if c != '\r' {
+                out.write_all(c.encode_utf8(&mut utf8).as_bytes())?;
+            }
+        }
+        out.flush()
     }
 
     /// Write the text box to disk. Writes a new file and swaps it in, so a crash
@@ -162,16 +192,27 @@ mod app {
         if edit.is_null() {
             return;
         }
-        let len = GetWindowTextLengthW(edit).max(0) as usize;
-        let mut buf = vec![0u16; len + 1];
-        let got = GetWindowTextW(edit, buf.as_mut_ptr(), buf.len() as i32).max(0) as usize;
-        let text = String::from_utf16_lossy(&buf[..got.min(len)]).replace("\r\n", "\n");
         let file = notes_file();
         if let Some(dir) = file.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
         let tmp = file.with_extension("tmp");
-        if std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, &file).is_err() {
+        let len = GetWindowTextLengthW(edit).max(0) as usize;
+        // Read the note where it already is, in the text box's own memory, instead of
+        // asking for a copy: saving then costs the same however long the note is.
+        let memory = SendMessageW(edit, EM_GETHANDLE, 0, 0) as Handle;
+        let text = if memory.is_null() { null_mut() } else { LocalLock(memory) as *const u16 };
+        let written = if text.is_null() {
+            // No direct access on this system: fall back to a copy.
+            let mut buf = vec![0u16; len + 1];
+            let got = GetWindowTextW(edit, buf.as_mut_ptr(), buf.len() as i32).max(0) as usize;
+            write_note(&tmp, &buf[..got.min(len)])
+        } else {
+            let result = write_note(&tmp, std::slice::from_raw_parts(text, len));
+            LocalUnlock(memory);
+            result
+        };
+        if written.is_err() || std::fs::rename(&tmp, &file).is_err() {
             let _ = std::fs::remove_file(&tmp);
             DIRTY.store(true, Ordering::Relaxed); // try again on the next change or on close
         }
@@ -198,7 +239,7 @@ mod app {
                 SendMessageW(edit, EM_SETLIMITTEXT, 0, 0); // no 32 KB limit
                 let margin = (12 * dpi / 96) as isize;
                 SendMessageW(edit, EM_SETMARGINS, EC_BOTH_MARGINS, margin | (margin << 16));
-                SetWindowTextW(edit, wide(&load()).as_ptr());
+                SetWindowTextW(edit, load().as_ptr());
                 DIRTY.store(false, Ordering::Relaxed);
                 0
             }
