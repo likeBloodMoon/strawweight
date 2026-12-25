@@ -65,19 +65,11 @@ weigh notepadpp task document "$npp" "$tmp/npp/app" \
   --task "$ps $(win "$root/scripts/old-guard-npp-task.ps1") -Exe $(win "$npp") -File $(win "$load/big.txt")" -- -nosession || true
 
 choco install sumatrapdf.portable -y --no-progress > "$tmp/choco-sumatra.log" 2>&1 || tail -5 "$tmp/choco-sumatra.log"
-sumatra=$(find /c/ProgramData/chocolatey/lib/sumatrapdf* -iname 'SumatraPDF*.exe' 2>/dev/null | head -1)
+sumatra=$(find /c/ProgramData/chocolatey/lib/sumatrapdf* -iname 'SumatraPDF*64*.exe' 2>/dev/null | head -1)
 sumatra=${sumatra:-missing}
-ls -la "$(dirname "$sumatra")" 2>/dev/null
 warm "$sumatra"
 weigh sumatrapdf rest document "$sumatra" - || true
 weigh sumatrapdf work document "$sumatra" - -- "$(win "$load/book.pdf")" || true
-
-choco install everything.portable -y --no-progress > "$tmp/choco-everything.log" 2>&1 || tail -5 "$tmp/choco-everything.log"
-everything=$(find /c/ProgramData/chocolatey/lib/everything* -iname 'Everything*.exe' 2>/dev/null | head -1)
-everything=${everything:-missing}
-ls -la "$(dirname "$everything")" 2>/dev/null
-warm "$everything"
-weigh everything rest document "$everything" - || true
 
 # --- media class -----------------------------------------------------------
 paint="$SYSTEMROOT/System32/mspaint.exe"
@@ -105,7 +97,7 @@ weigh mpchc rest media "$mpc" "$(dirname "$mpc")" || true
 # The versions that were weighed, for the table.
 {
   for f in "$tmp"/npp/*.zip "$tmp"/jpegview/*.zip "$tmp"/mpc/*.zip; do [ -f "$f" ] && basename "$f"; done
-  grep -ih 'sumatrapdf.portable v\|everything.portable v' "$tmp"/choco-*.log 2>/dev/null | sort -u
+  grep -ih 'sumatrapdf.portable v' "$tmp"/choco-*.log 2>/dev/null | sort -u
   "$sevenzip/7z.exe" | head -2 | tail -1
 } > "$root/guard-versions.txt" 2>/dev/null
 cat "$root/guard-versions.txt"

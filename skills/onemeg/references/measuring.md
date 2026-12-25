@@ -9,19 +9,54 @@
    waiting until it uses under 1 % of a core, up to 30 s in total
    (`--settle-max`). An app that never goes quiet is weighed anyway and the
    scorecard says so.
-4. **Sample** (5 s by default): read memory and CPU time about four times a
-   second while nobody touches the app.
-5. Stop the app and everything it started, unless `--keep` was given.
-6. Print the scorecard and exit 0, 1 or 2.
+4. **Sample at rest** (5 s by default): read memory and CPU time about four
+   times a second while nobody touches the app.
+5. **Run the task**, if one was given. The scale watches the app the whole
+   time, about twenty times a second.
+6. **Settle and sample again**, the same way, once the task has ended.
+7. Stop the app and everything it started, unless `--keep` was given.
+8. Print the scorecard and exit 0, 1 or 2.
+
+Without a task, steps 5 and 6 are skipped and the scorecard says the app
+was weighed at rest only.
+
+## The task
+
+A task is any command that makes the app do its real work and then undo it:
+open a large file and close it, fill a list and clear it, play and stop.
+
+```
+onemeg weigh app.exe --task "powershell -File open-and-close.ps1"
+```
+
+or in `onemeg.json`: `{ "task": "powershell -File open-and-close.ps1" }`.
+
+- It runs through `cmd /C` on Windows and `sh -c` elsewhere.
+- It gets the app's process id in `ONEMEG_PID` (and every process of the
+  app, separated by spaces, in `ONEMEG_PIDS`).
+- It must leave the app running and exit with code 0. A task that fails,
+  runs past `--task-timeout` (120 s) or closes the app is an error, exit 2,
+  not a reading.
+- Its own processes are not counted as the app.
+- End it on the undo step plus a short pause. The scale then waits for the
+  app to go quiet before it weighs what was kept.
+
+Size the task for the job the app is built for, and say what you chose. A
+scratchpad is fairly asked to take a long note; a file manager, a folder of
+thousands of files. `example-app/task.ps1` is a working example that needs
+no keyboard or mouse: it sends the text straight to the window.
+
+If the app can't be driven from a script, pass the document as an argument
+after `--` instead. Peak and startup are then real; kept is not measured.
 
 ## The numbers
 
 **file.** Bytes on disk. 1 MB is 1,048,576 bytes, as Explorer and Task
 Manager count.
 
-**memory.** Private memory in RAM: pages that belong to this app alone.
-Shared system libraries are not charged to it, because they are in memory
-whether the app runs or not.
+**memory.** Private memory in RAM at rest: pages that belong to this app
+alone. Shared system libraries are not charged to it, because they are in
+memory whether the app runs or not.
 
 - Windows: the private working set, which is the Memory column in Task
   Manager's Details and Processes views. Read from the system's process
@@ -31,16 +66,33 @@ whether the app runs or not.
 It is summed over every process the app started, and the value reported is
 the median of the samples, so one brief spike doesn't decide the result.
 
-**idle CPU.** CPU time the processes used during the sample, as a share of
-one core over that time.
+**peak.** The highest that same number was at any look during the run:
+starting up, at rest, during the task and after it. The scale looks ten to
+twenty times a second, so a spike shorter than about 50 ms can be missed.
+
+**kept.** Memory at rest after the task, minus memory at rest before it.
+This is what the app did not give back. It includes anything the app loaded
+on first use and holds on to, which is why every class allows a little.
+
+**idle CPU.** CPU time the processes used during the first sample, as a
+share of one core over that time. Windows counts CPU time in steps of about
+16 ms, so over a 5 s sample the reading moves in steps of 0.3 %.
+
+**freeze** (Windows). The longest any of the app's windows took to answer.
+From the end of startup to the end of the run, the scale sends each visible
+window a message that needs no work, about sixty times a second, and times
+the reply. A window answers only when its program gets back to its message
+loop, so the wait is how long the window was stuck. Console programs have
+no window and no freeze reading.
 
 **startup** (Windows). Time from starting the process until its window is
-waiting for input. Not available for console programs. Reported, and judged
-only when a limit is set.
+waiting for input. Not available for console programs. The first start
+after a build or a download is slower than later ones, because the file is
+read from disk.
 
-Also shown, not judged: memory in RAM including shared libraries, the peak
-of that, and on Windows the committed memory (what the system has promised
-the app, used or not).
+Also shown, not judged: memory in RAM including shared libraries, memory
+after the task, and on Windows the committed memory (what the system has
+promised the app, used or not).
 
 ## The process tree
 
@@ -50,23 +102,21 @@ processes are part of the app and are counted.
 
 ## What it can't tell you
 
-- **Memory under use.** It measures an app doing nothing. Opening a large
-  file is a different number; pass the file as an argument after `--` to
-  weigh that state.
+- **Work you didn't put in the task.** Peak, kept and freeze describe the
+  task that ran. A different document is a different reading.
 - **Other machines.** Memory varies a little with Windows version, screen
   density and window size. A result is a measurement on one machine.
 - **Trimmed memory.** A minimised window or an explicit trim call can make
   an app look lighter than it is. Weigh it visible and untouched.
 - **Display.** A windowed app needs a desktop session to start. On a
   machine without one, `--file-only` still weighs the file.
+- **Freezes on Linux.** The scale can't ask windows there. Everything else
+  is measured.
 
-## Why the default memory budget is 10 MB
+## Where the limits come from
 
-It sits in the gap the baselines show. In CI, windows drawn with the
-system's own controls idle between 1 and 8 MB, and windows that bring a
-browser engine idle near 60 MB (`toolkits.md` has the table). 10 MB passes
-the first kind and fails the second. Set your own in `onemeg.json` at any
-time.
+From weighing programs known for staying small, in CI. `classes.md` has the
+readings and the reasoning. Set your own in `onemeg.json` at any time.
 
 ## Without the scale
 
@@ -94,18 +144,26 @@ grep -E '^(Private_|Swap:)' /proc/$(pidof app)/smaps_rollup   # add these up, in
 
 ## Configuration
 
-`onemeg.json`, in the folder the scale is run from:
+`onemeg.json`, in the folder the scale is run from. Everything is optional:
 
 ```json
 {
-  "maxFile": "1mb",
-  "maxMemory": "10mb",
+  "class": "document",
+  "task": "powershell -NoProfile -File open-and-close.ps1",
+  "taskTimeout": 120,
+  "maxFile": "32mb",
+  "maxMemory": "25mb",
+  "maxPeak": "64mb",
+  "maxKept": "4mb",
   "maxCpu": 0.5,
-  "maxStartup": 300,
+  "maxFreeze": 100,
+  "maxStartup": 600,
   "settle": 5,
   "settleMax": 30,
   "sample": 5
 }
 ```
 
-Flags win over the file.
+The class sets every limit. A single limit in the file wins over the class,
+and a flag wins over the file. The peak limit is never taken as lower than
+the at-rest limit.

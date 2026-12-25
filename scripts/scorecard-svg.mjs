@@ -45,11 +45,14 @@ if (data.tool === 'onebar') {
 } else if (data.tool === 'onemeg') {
   const b = data.budget;
   const m = data.measured;
-  title = `onemeg · budget: file ${mib(b.maxFile)} · memory ${mib(b.maxMemory)} · idle CPU ${Number(b.maxCpu).toFixed(1)} %`;
+  title = b.class ? `onemeg · ${b.class} class` : 'onemeg';
   const ratios = {
     file: m.fileBytes / b.maxFile,
     memory: m.privateBytes / b.maxMemory,
+    peak: b.maxPeak ? m.peakPrivateBytes / b.maxPeak : 0,
+    kept: b.maxKept ? m.keptBytes / b.maxKept : 0,
     'idle CPU': b.maxCpu > 0 ? Number(m.idleCpuPercent) / b.maxCpu : 0,
+    freeze: b.maxFreeze ? m.freezeMs / b.maxFreeze : 0,
     startup: b.maxStartup ? m.startupMs / b.maxStartup : 0,
   };
   for (const v of data.verdicts) {
@@ -58,8 +61,9 @@ if (data.tool === 'onebar') {
   const facts = [];
   if (m.processes) facts.push(`${m.processes} ${m.processes === 1 ? 'process' : 'processes'}`);
   if (m.residentBytes != null) facts.push(`${mib(m.residentBytes)} in RAM counting shared libraries`);
+  if (m.afterTaskBytes != null) facts.push(`${mib(m.afterTaskBytes)} after the task`);
   if (m.committedBytes != null) facts.push(`committed ${mib(m.committedBytes)}`);
-  if (m.startupMs != null && m.processes === 1) facts.push(`${m.startupMs} ms to first idle`);
+  if (m.privateBytes != null && m.keptBytes == null) facts.unshift('weighed at rest only, no task was given');
   // Wrap the facts so the line never runs off the card.
   const wrapped = [];
   for (const f of facts) {
