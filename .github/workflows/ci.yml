@@ -69,6 +69,36 @@ jobs:
           cd "$root"
           { echo '### onemeg: example app (Jot) on Windows, at rest and at work'; echo '```'; cat scorecard.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
+      - name: Test the viewer example
+        shell: bash
+        run: cargo test --manifest-path skills/onemeg/example-viewer/Cargo.toml
+      - name: Build the viewer example
+        shell: bash
+        run: cargo build --release --manifest-path skills/onemeg/example-viewer/Cargo.toml
+      - name: Weigh the viewer example while it reads a 1 GB log
+        shell: bash
+        run: |
+          root=$PWD
+          log=$(cygpath -w "$RUNNER_TEMP/big.log")
+          node scripts/make-big-log.mjs "$log" 1024
+          # The class comes from example-viewer/onemeg.json. The task opens the log in the
+          # running window, reads it from end to end and closes it.
+          cd skills/onemeg/example-viewer
+          scale=../scale/target/release/onemeg.exe
+          task="powershell -NoProfile -ExecutionPolicy Bypass -File task.ps1 -File $log"
+          set +e
+          NO_COLOR=1 "$scale" weigh target/release/scroll.exe --task "$task" | tee "$root/scroll-scorecard.txt"
+          code=${PIPESTATUS[0]}
+          "$scale" weigh target/release/scroll.exe --json --task "$task" > "$root/scroll-scorecard.json"
+          set -e
+          cd "$root"
+          { echo '### onemeg: viewer example (Scroll) on Windows, reading a 1 GB log'; echo '```'; cat scroll-scorecard.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      - name: A picture of the viewer, and what its file dialog costs
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: scripts/scroll-pictures.ps1 -Exe skills\onemeg\example-viewer\target\release\scroll.exe -Log (Join-Path $env:RUNNER_TEMP 'big.log') -Scale skills\onemeg\scale\target\release\onemeg.exe
       - name: "Baselines: the same empty window, built the common ways"
         if: always()
         continue-on-error: true
@@ -110,4 +140,6 @@ jobs:
             scorecard.txt
             baselines-table.md
             guard-versions.txt
+            scroll-scorecard.txt
+            scroll.png
             *-scorecard.json

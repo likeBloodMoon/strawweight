@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/hero.svg" width="100%" alt="strawweight: give your coding agent a hard budget and a scale. Over budget, the build fails. onebar: web pages under 100 kB. onemeg: desktop apps under 1 MB.">
+  <img src="assets/hero.svg" width="100%" alt="strawweight: software the way it was built when every byte counted. Skills teach your coding agent how. A scale checks. onemeg: apps that idle in a megabyte. onebar: pages under 100 kB.">
 </p>
 
 <p align="center">
@@ -8,29 +8,55 @@
   <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
 </p>
 
-Coding agents build heavy by default. Ask for a landing page and you tend to
-get a framework, three fonts and a megabyte of JavaScript. Ask for a small
-desktop tool and you tend to get a browser wrapped in a window. Nothing stops
-them, because nothing is measuring.
+Programs once ran in a few megabytes because they had to. Every byte was
+planned, memory went back the moment a document closed, and the window
+always answered. Then memory got cheap and the habits went. Coding agents
+learned from what came after, so ask one for a small desktop tool and you
+tend to get a browser wrapped in a window.
 
-**strawweight is two [agent skills](https://github.com/agentskills/agentskills),
-each with a real scale behind it.** The skill tells the agent how to work to
-a budget. The scale weighs the result and fails the build when it is over.
+**strawweight gives your agent the old habits, and a scale that checks the
+result.** It is two [agent skills](https://github.com/agentskills/agentskills).
+Each teaches the agent how software was built when resources were scarce,
+sets a hard budget, and comes with a real program that weighs what was
+built and fails the build when it is over.
 
 <!-- headline:start -->
 Jot, the example app in this repo, idles at **1.27 MB**. An empty Electron window idles at **57.89 MB**.
 <!-- headline:end -->
 
+<!-- scroll:start -->
+The reading for Scroll is filled in from CI by `scripts/update-readme.mjs`.
+<!-- scroll:end -->
+
 <p align="center">
   <img src="assets/memory-comparison.svg" width="760" alt="Bar chart of idle memory: Jot is the smallest bar, Notepad, Windows Forms and Paint are small, Electron and WebView2 are about fifty times longer.">
 </p>
 
+## What the agent is taught
+
+The method is older than most of the tools we build with. The skill writes
+it down for the agent as a chapter,
+[The old discipline](skills/onemeg/references/discipline.md):
+
+| Habit | In practice |
+|---|---|
+| **Budget first, design second** | Pick a weight class and write down what each part may hold before the first line |
+| **Hold what is on screen, not what is on disk** | Draw forty rows of a million; look at a file through a window instead of reading it in |
+| **Stream, don't slurp** | Work through a file in fixed-size pieces, so peak memory doesn't depend on its size |
+| **One copy of everything** | Count the copies of the user's data and keep one |
+| **Load on first use** | A dialog nobody opened costs nothing |
+| **Give it back** | Closing a document returns the memory; every cache and history has a limit |
+| **Never freeze** | Long work in slices of a few milliseconds, so the window always answers |
+| **Idle is idle** | No polling, no timer that runs while nothing moves |
+
+Then the scale checks each of them with a number.
+
 ## The two skills
 
-| | Budget | Scale |
-|---|---|---|
-| **onebar** | Web pages that load on one bar of signal: **100 kB and 10 requests per page**, nothing from other servers | One Node file, no dependencies |
-| **onemeg** | Desktop apps built the way programs were when memory was scarce. A budget by weight class; for a utility, **1 MB on disk, under 10 MB of memory at rest, no idle CPU**, and limits on what it holds at work, what it keeps afterwards and how long its window may stall | A small native program, no dependencies |
+| | For | Budget | Scale |
+|---|---|---|---|
+| **onemeg** | Desktop apps | By weight class. For a utility: **1 MB on disk, under 10 MB of memory at rest, no idle CPU**, plus limits on peak memory at work, on what it keeps afterwards and on how long its window may stall | A small native program, no dependencies |
+| **onebar** | Web pages | The same idea for the web: pages that load on one bar of signal. **100 kB and 10 requests per page**, nothing from other servers | One Node file, no dependencies |
 
 ## How it works
 
@@ -38,18 +64,17 @@ Jot, the example app in this repo, idles at **1.27 MB**. An empty Electron windo
    numbers, or for onemeg a [weight class](#weight-classes), in
    `onebar.json` or `onemeg.json`. The agent is told it may never raise
    them, add exceptions or look for a way round.
-2. **The agent builds to it.** Each skill is a short set of instructions and
-   a worked example: plan the weight before writing code, weigh after every
-   change that could add some, fix the heaviest thing first.
+2. **The agent builds to it.** Each skill is a short set of instructions,
+   the techniques and worked examples: plan the weight before writing
+   code, weigh after every change that could add some, fix the heaviest
+   thing first.
 3. **The scale has the last word.** It exits 0 when everything fits, 1 when
    something is over and 2 when it could not measure, so it drops straight
    into CI.
 
 ## What the scale says
 
-<p align="center"><img src="assets/scorecards/onebar-pass.svg" width="780" alt="onebar scorecard for the example site: three pages at about 22 kB each, all under the 100 kB budget."></p>
-
-<p align="center"><img src="assets/scorecards/onebar-over.svg" width="780" alt="onebar scorecard for a test page with a 412 kB image, a 96 kB script and a 48 kB stylesheet: 556 kB, over the 100 kB budget."></p>
+<p align="center"><img src="assets/scorecards/onemeg-scroll.svg" width="780" alt="onemeg scorecard for Scroll on Windows, weighed while it opens and reads a 1 GB log: every reading passes the document class."></p>
 
 <p align="center"><img src="assets/scorecards/onemeg-jot.svg" width="780" alt="onemeg scorecard for Jot on Windows, weighed at rest and at work: file, memory, peak, kept, idle CPU, freeze and startup all pass the utility class."></p>
 
@@ -57,11 +82,15 @@ Jot, the example app in this repo, idles at **1.27 MB**. An empty Electron windo
 
 <p align="center"><img src="assets/scorecards/onemeg-electron.svg" width="780" alt="onemeg scorecard for an empty Electron window on Windows, judged against the utility class."></p>
 
-The second card is a test page that carries a 412 kB image, a 96 kB script
-and a 48 kB stylesheet. The others are real programs: the example site and
-example app in this repository, the same app given ten times the work it is
-built for, and an empty Electron window. The last three were weighed on
-GitHub's Windows machine.
+<p align="center"><img src="assets/scorecards/onebar-pass.svg" width="780" alt="onebar scorecard for the example site: three pages at about 22 kB each, all under the 100 kB budget."></p>
+
+<p align="center"><img src="assets/scorecards/onebar-over.svg" width="780" alt="onebar scorecard for a test page with a 412 kB image, a 96 kB script and a 48 kB stylesheet: 556 kB, over the 100 kB budget."></p>
+
+The first four are programs weighed on GitHub's Windows machine: the two
+example apps in this repository at work, one of them again with ten times
+the load it is built for, and an empty Electron window. The last two are
+the example site and a test page that carries a 412 kB image, a 96 kB
+script and a 48 kB stylesheet.
 
 In a terminal the same scorecard prints as plain text:
 
@@ -198,8 +227,8 @@ npx skills add likeBloodMoon/strawweight --skill onemeg
 **By hand:** copy `skills/onebar` or `skills/onemeg` into your agent's
 skills folder.
 
-Then ask for what you want: "build me a site for my bike shop, use onebar",
-or "make a tray clock for Windows, use onemeg".
+Then ask for what you want: "make a tray clock for Windows, use onemeg", or
+"build me a site for my bike shop, use onebar".
 
 ## Use the scales on their own
 
@@ -260,23 +289,35 @@ Linux.
 
 ## The examples
 
-Each skill carries a worked example the agent can study.
+Each skill carries worked examples the agent can study.
 
-<p align="center"><img src="assets/example-site.jpg" width="780" alt="The example site: a page for a made-up espresso bar with a large serif headline and an illustrated mountain valley at dusk."></p>
+<p align="center"><img src="assets/scroll.png" width="780" alt="Scroll showing the last lines of a 1 GB log file; the title bar reads big.log, 1.00 GB, 10,726,589 lines."></p>
 
+- [`skills/onemeg/example-viewer`](skills/onemeg/example-viewer): Scroll,
+  a viewer for text files of any size. It looks at the file through a
+  moving window instead of reading it in, remembers where every 256th line
+  starts, and counts lines a few milliseconds at a time so the window
+  always answers. The picture above was taken on the CI machine with a
+  1 GB log open.
+- [`skills/onemeg/example-app`](skills/onemeg/example-app): Jot, a
+  scratchpad that saves itself, written against the controls Windows
+  already has loaded.
 - [`skills/onebar/example-site`](skills/onebar/example-site): three pages
   for a made-up espresso bar, with a web font, illustration, dark mode and a
   little script. Each page weighs about 22 kB and makes 4 requests. The
-  screenshot above is heavier than the page it shows.
-- [`skills/onemeg/example-app`](skills/onemeg/example-app): Jot, a
-  scratchpad that saves itself, written against the controls Windows
-  already has loaded. One source file, no dependencies, and a task script
-  that weighs it at work.
+  screenshot below is heavier than the page it shows.
+
+Both apps are one source file with no dependencies, and each comes with the
+task script that weighs it at work.
+
+<p align="center"><img src="assets/example-site.jpg" width="780" alt="The example site: a page for a made-up espresso bar with a large serif headline and an illustrated mountain valley at dusk."></p>
 
 ## Why "strawweight"
 
 It is the lightest weight class in boxing, and to fight in it you have to
 make weight. The weigh-in is not a suggestion.
+
+The name was chosen before the weight classes were. It fits better now.
 
 ## Status
 
@@ -284,8 +325,10 @@ Version 0.1.
 
 - onebar: 32 tests, covering folder mode, live-URL mode and the command
   line.
-- onemeg scale: 49 tests on Linux and 33 on Windows, where a stand-in
-  window that stalls on purpose proves the freeze reading. Both run in CI.
+- onemeg scale: 49 tests on Linux and 34 on Windows, where a stand-in
+  window that stalls or spins on purpose proves the freeze and idle CPU
+  readings. Both run in CI.
+- Two example apps, each weighed at work in CI on every change.
 - Every number in this README was measured in this repository's own tests
   and CI runs. Nothing is estimated.
 

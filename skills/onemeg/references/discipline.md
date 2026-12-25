@@ -6,7 +6,9 @@ habits went with it. An app built this way still opens at once, never stalls
 and can run all day without growing.
 
 Use this when you design the app, and again when the scale says a reading is
-over. Each section names the reading it moves.
+over. Each section names the reading it moves. `../example-viewer/` is a
+small program that uses most of these at once: it opens a 1 GB file in a
+couple of megabytes.
 
 ## 1. Budget first, design second
 
@@ -108,9 +110,13 @@ The thread that owns the window must always be able to answer within a blink.
 A program that is working is fine. A window that does not respond is broken,
 even if it finishes a second later.
 
-- **Slice long work.** Do a few milliseconds of it, then return to the
-  message loop and continue from a posted message or in idle time. Loading a
-  large file becomes many small steps with the window alive between them.
+- **Slice long work.** Do a few milliseconds of it, then go back to the
+  message loop and continue when the queue is empty: handle everything that
+  is waiting (`PeekMessage`), do one slice, repeat. Loading a large file
+  becomes many small steps with the window alive between them. Don't drive
+  the slices by posting yourself a message for each one: posted messages
+  are handed out before keyboard, mouse and paint messages, so a stream of
+  them starves the input they were meant to leave room for.
 - **Or use a worker thread** for work that can't be sliced, and post results
   back to the window. Keep one worker and a queue, not a thread per job.
 - **Never wait in the window procedure** on a disk, a network or another

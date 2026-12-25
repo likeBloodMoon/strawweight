@@ -120,6 +120,10 @@ processes are part of the app and are counted.
   machine without one, `--file-only` still weighs the file.
 - **Freezes on Linux.** The scale can't ask windows there. Everything else
   is measured.
+- **A window that answers but ignores you.** The freeze reading times how
+  long a window takes to answer a message. A program that keeps answering
+  messages while it is too busy to handle the keyboard and mouse, for
+  instance by flooding its own queue, reads as responsive.
 
 ## Where the limits come from
 

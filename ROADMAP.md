@@ -8,6 +8,9 @@
   the longest freeze.
 - Weight classes (utility, document, media), set from lean classic programs
   weighed in CI.
+- Two example apps weighed at work in CI: Jot (utility class) and Scroll,
+  a viewer that opens a 1 GB file in a couple of megabytes (document class).
+- Idle CPU on Windows read from the processor's cycle counter.
 - CI on Linux and Windows.
 
 ## 0.2 — proof
@@ -17,9 +20,9 @@ The claims need public numbers behind them.
 - **More baselines.** Electron, a WebView2 shell and Windows Forms are
   weighed in CI now. Next: Tauri, Qt, Flutter, WPF and a self-contained
   .NET build, each as an empty window.
-- **A document-class example.** A viewer that opens a file far larger than
-  its memory budget, built with the techniques in the discipline chapter,
-  with its task and scorecard. Jot only shows the utility class.
+- **A media-class example.** A picture viewer that decodes at the size it
+  draws, with its task and scorecard. Jot covers the utility class and
+  Scroll the document class.
 - **More of the old guard at work.** Kept and freeze readings for more
   document programs and for the media class, which has none yet.
 - **With and without.** The same prompt given to an agent with and without

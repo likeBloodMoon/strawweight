@@ -10,3 +10,5 @@ windows-test-log.txt
 baselines-table.md
 package-lock.json
 guard-versions.txt
+/scroll.png
+/scroll-scorecard.txt

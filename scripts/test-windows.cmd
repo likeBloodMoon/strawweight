@@ -28,6 +28,15 @@ pushd skills\onemeg\example-app
 call :step "The scale weighs Jot, at rest and at work" ..\scale\target\release\onemeg.exe weigh target\release\jot.exe -- "%TEMP%\jot-scratch.txt"
 call :step "The scale weighs Jot again, as JSON" ..\scale\target\release\onemeg.exe weigh target\release\jot.exe --json -- "%TEMP%\jot-scratch.txt"
 popd
+
+rem The viewer example: built, then weighed while it reads a 256 MB log.
+call :step "The viewer example's own tests" cargo test --manifest-path skills\onemeg\example-viewer\Cargo.toml
+call :step "Build the viewer example" cargo build --release --manifest-path skills\onemeg\example-viewer\Cargo.toml
+call :step "Write a 256 MB log to weigh it with" node scripts\make-big-log.mjs "%TEMP%\strawweight-big.log" 256
+pushd skills\onemeg\example-viewer
+call :step "The scale weighs the viewer at work" ..\scale\target\release\onemeg.exe weigh target\release\scroll.exe --task "powershell -NoProfile -ExecutionPolicy Bypass -File task.ps1 -File %TEMP%\strawweight-big.log"
+popd
+del "%TEMP%\strawweight-big.log" >nul 2>&1
 call :step "For comparison: Notepad" %SCALE% weigh %SystemRoot%\System32\notepad.exe --max-memory 1gb --max-cpu 100
 
 where node >nul 2>&1
