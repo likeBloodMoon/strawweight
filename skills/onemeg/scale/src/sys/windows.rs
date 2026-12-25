@@ -231,3 +231,8 @@ pub fn shell(command: &str) -> Command {
     c.arg("/D").arg("/S").arg("/C").raw_arg(format!("\"{command}\""));
     c
 }
+
+/// Windows has no process groups; a task's children are found through their parents.
+pub fn task_group(_task: &Child) -> u32 {
+    0
+}

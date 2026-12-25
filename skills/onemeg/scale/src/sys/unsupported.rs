@@ -49,3 +49,8 @@ pub fn shell(command: &str) -> Command {
     c.arg("-c").arg(command);
     c
 }
+
+/// Tasks have no process group here; their children are found through their parents.
+pub fn task_group(_task: &Child) -> u32 {
+    0
+}

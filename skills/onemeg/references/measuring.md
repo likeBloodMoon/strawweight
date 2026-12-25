@@ -36,7 +36,8 @@ or in `onemeg.json`: `{ "task": "powershell -File open-and-close.ps1" }`.
   app, separated by spaces, in `ONEMEG_PIDS`).
 - It must leave the app running and exit with code 0. A task that fails,
   runs past `--task-timeout` (120 s) or closes the app is an error, exit 2,
-  not a reading.
+  not a reading. The scale then stops the task and everything the
+  task started.
 - Its own processes are not counted as the app.
 - End it on the undo step plus a short pause. The scale then waits for the
   app to go quiet before it weighs what was kept.

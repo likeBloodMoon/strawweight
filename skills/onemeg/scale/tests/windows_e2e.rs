@@ -106,3 +106,15 @@ fn the_task_sees_the_app_and_a_failing_task_is_an_error() {
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("the task failed"));
 }
+
+#[test]
+fn a_task_that_is_stopped_takes_everything_it_started_with_it() {
+    // cmd stays as the parent of this ping. Left running, the ping would hold the scale's
+    // output open for a minute and a half, so the scale has to come back long before that.
+    let ping = system32("ping.exe");
+    let started = std::time::Instant::now();
+    let out = scale(&["weigh", &ping, "--settle", "1", "--sample", "1", "--max-memory", "64mb", "--task", "ping -n 90 127.0.0.1 >nul", "--task-timeout", "1", "--", "-n", "60", "127.0.0.1"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("still running after 1 s"));
+    assert!(started.elapsed().as_secs() < 40, "the scale waited for a task it had stopped");
+}

@@ -261,8 +261,14 @@ impl Run<'_> {
             .spawn()
             .map_err(|e| format!("could not start the task: {e}"))?;
         self.in_task = true;
+        // The command is usually a shell that starts the real script. Follow everything
+        // it starts, so that stopping the task stops all of it.
+        let mut family = sys::Tracker::new(child.id(), sys::task_group(&child));
         let t0 = Instant::now();
         let outcome = loop {
+            if let Ok(all) = sys::procs() {
+                family.update(&all);
+            }
             if let Err(e) = self.look() {
                 break Err(e);
             }
@@ -278,6 +284,14 @@ impl Run<'_> {
             std::thread::sleep(Duration::from_millis(50));
         };
         if outcome.is_err() {
+            // A task left running would go on driving the app, and would hold this
+            // program's output open for whoever is reading it.
+            if let Ok(all) = sys::procs() {
+                family.update(&all);
+            }
+            for pid in family.pids() {
+                sys::terminate(pid);
+            }
             let _ = child.kill();
             let _ = child.wait();
         }

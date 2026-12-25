@@ -123,9 +123,15 @@ pub fn ping(_window: usize, _give_up: Duration) -> Option<Duration> {
     None
 }
 
-/// The command a task is run with.
+/// The command a task is run with, in a process group of its own so that everything
+/// it starts can be found and stopped with it.
 pub fn shell(command: &str) -> Command {
     let mut c = Command::new("sh");
-    c.arg("-c").arg(command);
+    c.arg("-c").arg(command).process_group(0);
     c
+}
+
+/// The process group a task started by `shell` runs in.
+pub fn task_group(task: &Child) -> u32 {
+    task.id()
 }

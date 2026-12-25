@@ -287,3 +287,26 @@ fn the_classes_command_prints_the_table() {
     assert_eq!(out.status.code(), Some(0));
     assert!(text.contains("utility") && text.contains("document") && text.contains("media"), "{text}");
 }
+
+fn running(needle: &str) -> bool {
+    std::fs::read_dir("/proc").unwrap().flatten().any(|e| {
+        std::fs::read(e.path().join("cmdline")).map(|c| String::from_utf8_lossy(&c).replace('\0', " ").contains(needle)).unwrap_or(false)
+    })
+}
+
+#[test]
+fn a_task_that_is_stopped_takes_everything_it_started_with_it() {
+    // The shell stays as the parent, so each sleep is a child of the task, not the task
+    // itself. A child left behind would also hold the scale's output open, so the scale
+    // has to come back long before the sleep would end.
+    let started = std::time::Instant::now();
+    let (code, _, err) = weigh(&["--task", "sleep 97.31; true", "--task-timeout", "1"], &["hog", "1"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("still running after 1 s"), "{err}");
+    assert!(!running("sleep 97.31"), "the task's child was left running");
+    // the same when the app dies under the task
+    let (code, _, err) = weigh(&["--task", "kill -USR1 $ONEMEG_PID; sleep 97.32; true"], &["diehard"]);
+    assert_eq!(code, 2, "{err}");
+    assert!(!running("sleep 97.32"), "the task's child was left running");
+    assert!(started.elapsed().as_secs() < 40, "the scale waited for a task it had stopped");
+}

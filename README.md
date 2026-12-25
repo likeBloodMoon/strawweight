@@ -284,7 +284,7 @@ Version 0.1.
 
 - onebar: 32 tests, covering folder mode, live-URL mode and the command
   line.
-- onemeg scale: 48 tests on Linux and 32 on Windows, where a stand-in
+- onemeg scale: 49 tests on Linux and 33 on Windows, where a stand-in
   window that stalls on purpose proves the freeze reading. Both run in CI.
 - Every number in this README was measured in this repository's own tests
   and CI runs. Nothing is estimated.
