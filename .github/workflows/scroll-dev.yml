@@ -46,16 +46,22 @@ jobs:
           Start-Sleep -Milliseconds 500
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts\window-shot.ps1 -ProcessId $p.Id -Out scroll-end.png
           # The file dialog: ask for it, see that it opened, close it, see that Scroll lives.
+          $scale = 'skills\onemeg\scale\target\release\onemeg.exe'
+          & $scale weigh --pid $p.Id --settle 1 --sample 2 --class document
           [void][T.U]::PostMessageW($w, 0x0111, [IntPtr]1, [IntPtr]::Zero)
-          Start-Sleep -Seconds 4
-          Get-Process -Id $p.Id | Format-List Id, Responding, MainWindowTitle, WorkingSet64
-          $dialog = Get-Process -Id $p.Id | ForEach-Object { $_.MainWindowHandle }
+          Start-Sleep -Seconds 5
           Add-Type -Namespace T -Name F -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);'
-          $d = [T.F]::FindWindowW('#32770', $null)
+          $d = [T.F]::FindWindowW('#32770', [NullString]::Value)
           "dialog window: $d"
+          Add-Type -AssemblyName System.Drawing
+          $b = New-Object System.Drawing.Bitmap 1024, 768
+          $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$PWD\scroll-screen-dialog.png")
           if ($d -ne [IntPtr]::Zero) { [void][T.U]::PostMessageW($d, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }
-          Start-Sleep -Seconds 2
-          Get-Process -Id $p.Id | Format-List Id, Responding, MainWindowTitle, WorkingSet64
+          Start-Sleep -Seconds 3
+          "dialog after closing: $([T.F]::FindWindowW('#32770', [NullString]::Value))"
+          Get-Process -Id $p.Id | Format-List Id, Responding, MainWindowTitle
+          & $scale weigh --pid $p.Id --settle 1 --sample 2 --class document
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\window-shot.ps1 -ProcessId $p.Id -Out scroll-after-dialog.png
           Stop-Process -Id $p.Id
       - uses: actions/upload-artifact@v6
         if: always()

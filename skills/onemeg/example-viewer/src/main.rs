@@ -642,17 +642,26 @@ mod app {
         }
     }
 
+    /// What came of asking for a file.
+    enum Picked {
+        File(PathBuf),
+        Nothing,
+        Failed(u32),
+    }
+
     /// The system's file dialog, loaded when it is first asked for and let go afterwards.
     /// Linking it the usual way would load it, and what it brings, at every start.
-    unsafe fn pick_file(owner: Handle) -> Option<PathBuf> {
+    unsafe fn pick_file(owner: Handle) -> Picked {
         let library = LoadLibraryW(wide("comdlg32.dll").as_ptr());
         if library.is_null() {
-            return None;
+            return Picked::Failed(0);
         }
         let entry = GetProcAddress(library, b"GetOpenFileNameW\0".as_ptr());
-        let mut picked = None;
-        if !entry.is_null() {
+        let why = GetProcAddress(library, b"CommDlgExtendedError\0".as_ptr());
+        let mut picked = Picked::Failed(0);
+        if !entry.is_null() && !why.is_null() {
             let get_open_file_name: unsafe extern "system" fn(*mut OpenFileNameW) -> i32 = std::mem::transmute(entry);
+            let extended_error: unsafe extern "system" fn() -> u32 = std::mem::transmute(why);
             let mut name = vec![0u16; 2048];
             let mut ask: OpenFileNameW = std::mem::zeroed();
             ask.size = std::mem::size_of::<OpenFileNameW>() as u32;
@@ -660,10 +669,16 @@ mod app {
             ask.file = name.as_mut_ptr();
             ask.max_file = name.len() as u32;
             ask.flags = OFN_FLAGS;
-            if get_open_file_name(&mut ask) != 0 {
+            picked = if get_open_file_name(&mut ask) != 0 {
                 let len = name.iter().position(|&u| u == 0).unwrap_or(0);
-                picked = Some(PathBuf::from(std::ffi::OsString::from_wide(&name[..len])));
-            }
+                Picked::File(PathBuf::from(std::ffi::OsString::from_wide(&name[..len])))
+            } else {
+                // Zero means the person closed the dialog; anything else is a fault.
+                match extended_error() {
+                    0 => Picked::Nothing,
+                    code => Picked::Failed(code),
+                }
+            };
         }
         FreeLibrary(library);
         picked
@@ -779,9 +794,16 @@ mod app {
                 match wparam & 0xFFFF {
                     CMD_OPEN_DIALOG => {
                         // The dialog runs its own message loop, so nothing of the app is held here.
-                        if let Some(path) = pick_file(hwnd) {
-                            if let Some(app) = app() {
-                                app.open(&path);
+                        let picked = pick_file(hwnd);
+                        if let Some(app) = app() {
+                            match picked {
+                                Picked::File(path) => app.open(&path),
+                                Picked::Nothing => {}
+                                Picked::Failed(code) => {
+                                    app.close();
+                                    app.message = Some(format!("The file dialog could not be opened (error {code}). Run: scroll <file>"));
+                                    app.report();
+                                }
                             }
                         }
                     }
