@@ -21,11 +21,11 @@ sets a hard budget, and comes with a real program that weighs what was
 built and fails the build when it is over.
 
 <!-- headline:start -->
-Jot, the example app in this repo, idles at **1.27 MB**. An empty Electron window idles at **57.89 MB**.
+Jot, the example app in this repo, idles at **1.21 MB**. An empty Electron window idles at **60.61 MB**.
 <!-- headline:end -->
 
 <!-- scroll:start -->
-The reading for Scroll is filled in from CI by `scripts/update-readme.mjs`.
+Scroll, the other example, opens a 1 GB log of 10.7 million lines and never holds more than **2.09 MB**. While it counts those lines its window never takes longer than 4 ms to answer.
 <!-- scroll:end -->
 
 <p align="center">
@@ -114,19 +114,19 @@ on a developer's PC.
 <!-- comparison:start -->
 | Program | Shipped size | Idle memory | Processes |
 |---|---|---|---|
-| **Jot (native controls)** | **136 KB** | **1.27 MB** | 1 |
-| Notepad, as shipped on that machine | 352 KB | 2.11 MB | 1 |
-| Empty Windows Forms window (.NET, runtime not counted) | 177 KB | 6.73 MB | 1 |
-| Paint, as shipped on that machine | 856 KB | 7.84 MB | 1 |
-| Empty Electron window | 358 MB | 57.89 MB | 4 |
-| Empty window hosting the system web view (WebView2) | 2.32 MB | 62.15 MB | 7 |
+| **Jot (native controls)** | **136 KB** | **1.21 MB** | 1 |
+| Notepad, as shipped on that machine | 352 KB | 2.04 MB | 1 |
+| Empty Windows Forms window (.NET, runtime not counted) | 177 KB | 5.12 MB | 1 |
+| Paint, as shipped on that machine | 856 KB | 7.78 MB | 1 |
+| Empty Electron window | 358 MB | 60.61 MB | 4 |
+| Empty window hosting the system web view (WebView2) | 2.32 MB | 62.12 MB | 7 |
 
-An empty Electron window uses about 46 times the memory of Jot and ships at
+An empty Electron window uses about 50 times the memory of Jot and ships at
 about 2,700 times the size. The web view shell is 2.32 MB on disk and
-62.15 MB in memory across 7 processes, because those processes are a
+62.12 MB in memory across 7 processes, because those processes are a
 browser. onemeg counts every process an app starts, so that can't hide.
 
-Measured in [this CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51692708098) on GitHub's `windows-latest` machine.
+Measured in [this CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51867016366) on GitHub's `windows-latest` machine.
 <!-- comparison:end -->
 
 The two browser-based rows trade places from run to run; both stay near
@@ -148,7 +148,7 @@ real work and then undo it, and it adds three readings:
 | **freeze** | the longest its window went without answering | slow work on the window's own thread |
 
 <!-- atwork:start -->
-Pasting in a 100 KB note, saving it and deleting it again takes Jot from 1.27 MB to a peak of **1.75 MB**. Afterwards it holds 476 KB more than before, and its window never took longer than 32 ms to answer. Given ten times that note, it keeps 4.05 MB and its window stalls for 274 ms: over its class on both, and the scale says so.
+Pasting in a 100 KB note, saving it and deleting it again takes Jot from 1.21 MB to a peak of **1.68 MB**. Afterwards it holds 476 KB more than before, and its window never took longer than 37 ms to answer. Given ten times that note, it keeps 4.05 MB and its window stalls for 289 ms: over its class on both, and the scale says so.
 <!-- atwork:end -->
 
 The skill teaches the agent the techniques that keep those three low: hold
@@ -179,28 +179,28 @@ Each program open with nothing loaded, then holding a real document:
 
 | Program | Ships at | At rest | Holding the document | Peak | Startup | The document |
 |---|---|---|---|---|---|---|
-| Notepad, as shipped on that machine | 352 KB | 2.02 MB |  | 2.48 MB | 58 ms |  |
+| Notepad, as shipped on that machine | 352 KB | 2.08 MB |  | 2.46 MB | 60 ms |  |
 | **utility class limit** | **1 MB** | **10 MB** | | **20 MB** | **300 ms** | |
-| 7-Zip File Manager | 5.63 MB | 2.25 MB | 4.14 MB | 4.29 MB | 455 ms | a folder of 5,000 files |
-| Notepad++ | 27.24 MB | 13.01 MB | 26.80 MB | 29.03 MB | 348 ms | a 5 MB text file |
-| SumatraPDF | 19.35 MB | 3.39 MB | 6.72 MB | 10.43 MB | 174 ms | a 300-page PDF |
+| 7-Zip File Manager | 5.63 MB | 2.35 MB | 4.11 MB | 4.26 MB | 373 ms | a folder of 5,000 files |
+| Notepad++ | 27.24 MB | 13.13 MB | 26.90 MB | 29.13 MB | 358 ms | a 5 MB text file |
+| SumatraPDF | 19.35 MB | 3.39 MB | 6.62 MB | 10.37 MB | 180 ms | a 300-page PDF |
 | **document class limit** | **32 MB** | **25 MB** | | **64 MB** | **600 ms** | |
-| Paint, as shipped on that machine | 856 KB | 7.62 MB | 132 MB | 132 MB | 22 ms | a 12-megapixel picture |
-| JPEGView | 10.33 MB |  | 39.99 MB | 39.99 MB | 15 ms | a 12-megapixel picture |
-| MPC-HC | 71.39 MB | 5.14 MB |  | 5.19 MB | 62 ms |  |
+| Paint, as shipped on that machine | 856 KB | 7.59 MB | 132 MB | 133 MB | 22 ms | a 12-megapixel picture |
+| JPEGView | 10.33 MB |  | 39.98 MB | 39.98 MB | 15 ms | a 12-megapixel picture |
+| MPC-HC | 71.39 MB | 5.13 MB |  | 5.18 MB | 62 ms |  |
 | **media class limit** | **96 MB** | **25 MB** | | **150 MB** | **600 ms** | |
 
 And at work, where the work could be started and undone from a script:
 
 | Program | The task | At rest | Peak | Kept | Longest freeze |
 |---|---|---|---|---|---|
-| Notepad | a 100 KB note pasted in, then deleted | 2.04 MB | 2.48 MB | 448 KB | 37 ms |
-| **Jot**, this repo's example app | the same note, also saved to disk | 1.27 MB | 1.75 MB | 476 KB | 32 ms |
+| Notepad | a 100 KB note pasted in, then deleted | 2.03 MB | 2.46 MB | 448 KB | 30 ms |
+| **Jot**, this repo's example app | the same note, also saved to disk | 1.21 MB | 1.68 MB | 476 KB | 37 ms |
 | **utility class limit** | | **10 MB** | **20 MB** | **1 MB** | **100 ms** |
-| Notepad++ | a 5 MB text file opened, then closed | 13.15 MB | 29.01 MB | 2.13 MB | 28 ms |
+| Notepad++ | a 5 MB text file opened, then closed | 12.98 MB | 29.09 MB | 2.36 MB | 19 ms |
 | **document class limit** | | **25 MB** | **64 MB** | **4 MB** | **100 ms** |
 
-Weighed in [this CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51692708098) on GitHub's `windows-latest` machine. Versions weighed: 7-Zip 26.06, Notepad++ 8.9.9.1, SumatraPDF 3.6.1, JPEGView 1.3.46, MPC-HC 2.8.7; all 64-bit.
+Weighed in [this CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51867016366) on GitHub's `windows-latest` machine. Versions weighed: 7-Zip 26.06, Notepad++ 8.9.9.1, SumatraPDF 3.6.1, JPEGView 1.3.46, MPC-HC 2.8.7; all 64-bit.
 <!-- oldguard:end -->
 
 Kept and freeze need a program's work to be driven from a script without

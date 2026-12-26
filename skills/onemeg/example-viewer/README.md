@@ -33,9 +33,12 @@ Each of these is a section of [`../references/discipline.md`](../references/disc
   press Ctrl+O and let go when the dialog closes. Until then it costs
   nothing.
 
-  <!-- dialog:start -->
-  What the dialog costs is filled in from CI by `scripts/update-readme.mjs`.
-  <!-- dialog:end -->
+<!-- dialog:start -->
+  Measured in CI: with a 1 GB log open Scroll holds 2.07 MB. Open the
+  system's file dialog once and close it again, and it holds 6.50 MB. The
+  dialog's own libraries stay behind, which is why they are not loaded
+  before they are asked for.
+<!-- dialog:end -->
 - **It knows its limit.** A line longer than 64 KB is shown as several
   lines. Without that rule, a file with no line breaks would have to be
   read to its end to draw one row.
