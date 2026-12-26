@@ -359,7 +359,7 @@ The name was chosen before the weight classes were. It fits better now.
 
 Version 0.1.
 
-- onebar: 38 tests, covering folder mode, live-URL mode and the command
+- onebar: 39 tests, covering folder mode, live-URL mode and the command
   line.
 - onemeg scale: 57 tests on Linux and 42 on Windows, where a stand-in
   window that stalls or spins on purpose proves the freeze and idle CPU
