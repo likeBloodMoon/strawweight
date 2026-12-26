@@ -89,7 +89,7 @@ fn stat(pid: u32) -> Option<Stat> {
         let field = |k| kb_field(&rollup, k).unwrap_or(0);
         let private = field("Private_Clean:") + field("Private_Dirty:") + field("Private_Hugetlb:") + field("Swap:");
         let resident = field("Rss:");
-        return Some(Stat { private, resident, peak: peak.unwrap_or(resident), committed: None, exact: true, cpu });
+        return Some(Stat { private, resident, peak: peak.unwrap_or(resident), committed: None, exact: true, cpu, cycles: None, core_cycles: None });
     }
     // Older kernels: resident minus shared is close, but counts shared file pages differently.
     let statm = fs::read_to_string(format!("/proc/{pid}/statm")).ok()?;
@@ -97,7 +97,7 @@ fn stat(pid: u32) -> Option<Stat> {
     let page = unsafe { sysconf(SC_PAGESIZE) }.max(1) as u64;
     let resident = n.get(1)? * page;
     let private = resident.saturating_sub(n.get(2)? * page);
-    Some(Stat { private, resident, peak: peak.unwrap_or(resident), committed: None, exact: false, cpu })
+    Some(Stat { private, resident, peak: peak.unwrap_or(resident), committed: None, exact: false, cpu, cycles: None, core_cycles: None })
 }
 
 pub fn stats(pids: &[u32]) -> Vec<(u32, Stat)> {
