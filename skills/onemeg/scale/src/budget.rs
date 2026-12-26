@@ -131,6 +131,14 @@ pub struct Verdict {
 }
 
 /// One verdict per metric that was measured.
+/// A limit nothing was held against, and why.
+#[derive(Debug, Clone)]
+pub struct Skipped {
+    pub metric: &'static str,
+    pub limit: String,
+    pub why: String,
+}
+
 pub fn judge(m: &Measurement, b: &Budget) -> Vec<Verdict> {
     let mut out = Vec::new();
     let mut bytes = |metric: &'static str, value: Option<u64>, limit: u64| {

@@ -117,6 +117,11 @@ to take the same numbers by hand on Windows and Linux.
   beside it (`--ship`). Not the debug binary.
 - **Quote the scorecard.** Never state a size, a memory number or a time
   you didn't measure.
+- **Not checked is not passed.** A line that says `not checked` names a
+  limit nothing was held against, with the reason. Pass it on in your
+  report. On Linux that is always freeze and startup.
+- **A task cleans up after itself.** If the scorecard says the task left a
+  process running, fix the task so it waits for what it starts.
 - **Small is not an excuse for broken.** Keyboard access, high-DPI scaling,
   undo and saving the user's work safely are not optional.
 

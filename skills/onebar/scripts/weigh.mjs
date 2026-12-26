@@ -195,6 +195,7 @@ const JS_TYPES = new Set(['', 'module', 'text/javascript', 'application/javascri
 
 function parsePage(html) {
   const refs = [];
+  const inline = [];
   let base = null;
   let picture = null; // { choice } while inside <picture>
   let media = null; // { lazy, taken } while inside <video>/<audio>
@@ -229,7 +230,10 @@ function parsePage(html) {
         const type = (a.type || '').trim().toLowerCase();
         if (!JS_TYPES.has(type) || 'nomodule' in a) break;
         if (a.src) push(a.src, 'script', { module: type === 'module' });
-        else if (type === 'module') for (const r of extractJsImports(tag.text)) push(r.url, 'script', { module: true, lazy: r.lazy });
+        else {
+          inline.push(tag.text || '');
+          if (type === 'module') for (const r of extractJsImports(tag.text)) push(r.url, 'script', { module: true, lazy: r.lazy });
+        }
         break;
       }
       case 'style':
@@ -279,7 +283,7 @@ function parsePage(html) {
       default:
     }
   }
-  return { refs, base };
+  return { refs, base, inline };
 }
 
 /** Everything a page's HTML asks for, resolved for a 360 px wide, 2x phone. */
@@ -336,6 +340,49 @@ export function extractJsImports(js) {
   return out;
 }
 
+/**
+ * The ways a script can ask for more once it runs. A scale that reads files never sees
+ * what these bring in, so the page is heavier than its scorecard says. Returns the name
+ * of each way that appears in the script, in the order of this list.
+ */
+const RUNTIME_LOADING = [
+  ['fetch', /(?:^|[^.\w$])fetch\s*\(|\b(?:window|self|globalThis)\.fetch\s*\(/],
+  ['XMLHttpRequest', /\bXMLHttpRequest\b/],
+  ['import() of a computed path', /\bimport\s*\(\s*(?!['"])[^)\s]/],
+  ['new Image', /\bnew\s+Image\b/],
+  ['createElement("script")', /createElement\s*\(\s*['"`]script['"`]\s*\)/i],
+  ['createElement of an image, frame or stylesheet', /createElement\s*\(\s*['"`](?:img|iframe|link|video|audio|source|embed|object)['"`]\s*\)/i],
+  ['new Worker', /\bnew\s+(?:Shared)?Worker\b|\bimportScripts\s*\(|serviceWorker\s*\.\s*register\s*\(/],
+  ['new WebSocket', /\bnew\s+WebSocket\b/],
+  ['new EventSource', /\bnew\s+EventSource\b/],
+  ['sendBeacon', /\.sendBeacon\s*\(/],
+];
+
+export function findRuntimeLoading(js) {
+  return RUNTIME_LOADING.filter(([, re]) => re.test(js)).map(([name]) => name);
+}
+
+/** Several inline scripts on one page are named once; files keep their order. */
+function mergeRuntime(found) {
+  const byPlace = new Map();
+  for (const { names, where } of found) {
+    const seen = byPlace.get(where) || [];
+    for (const n of names) if (!seen.includes(n)) seen.push(n);
+    byPlace.set(where, seen);
+  }
+  return [...byPlace].map(([where, names]) => ({ names, where })).sort((a, b) => (a.where === 'the page itself') - (b.where === 'the page itself') || (a.where < b.where ? -1 : a.where > b.where ? 1 : 0));
+}
+
+/** One warning for a page whose scripts load more while they run, or nothing. */
+function runtimeProblem(found) {
+  if (!found.length) return null;
+  const list = found.map(({ names, where }) => `${names.join(', ')} in ${where}`).join('; ');
+  return { type: 'runtime', detail: `scripts ask for more while the page runs (${list}). That weight is not counted here: check this page in a browser's network panel too` };
+}
+
+/** Problems that are told but do not fail a page. */
+const isWarning = (problem, external) => problem.type === 'runtime' || (problem.type === 'external' && external !== 'fail');
+
 // ---------------------------------------------------------------- weighing a folder
 
 function globToRegExp(glob) {
@@ -388,7 +435,7 @@ function settle(page, opts) {
   if (page.requests > page.maxRequests) {
     page.problems.push({ type: 'too-many-requests', detail: `${page.requests} requests, the limit is ${page.maxRequests}` });
   }
-  page.pass = !page.problems.some((p) => p.type !== 'external' || opts.external === 'fail');
+  page.pass = !page.problems.some((p) => !isWarning(p, opts.external));
   return page;
 }
 
@@ -429,6 +476,11 @@ export async function weighDir(dir, options = {}) {
     const externals = new Set();
     const problems = [];
     const missing = new Set();
+    const runtime = [];
+    const listen = (js, where) => {
+      const names = findRuntimeLoading(js);
+      if (names.length) runtime.push({ names, where });
+    };
 
     const visit = (ref, fromDir, via) => {
       const target = resolveLocal(fromDir, ref.url);
@@ -457,14 +509,17 @@ export async function weighDir(dir, options = {}) {
       const here = posix.dirname(target.path);
       if (ref.kind === 'style') {
         for (const r of extractCssRefs(entry.buf.toString('utf8'))) visit({ ...r, lazy: false, module: false }, here, target.path);
-      } else if (ref.kind === 'script' && ref.module) {
-        for (const r of extractJsImports(entry.buf.toString('utf8'))) visit({ url: r.url, kind: 'script', module: true, lazy: r.lazy }, here, target.path);
+      } else if (ref.kind === 'script') {
+        const js = entry.buf.toString('utf8');
+        listen(js, target.path);
+        if (ref.module) for (const r of extractJsImports(js)) visit({ url: r.url, kind: 'script', module: true, lazy: r.lazy }, here, target.path);
       }
     };
 
     const doc = load(pagePath);
     files.set(pagePath, { path: pagePath, bytes: doc.bytes, kind: 'document', via: null });
-    const { refs, base } = parsePage(doc.buf.toString('utf8'));
+    const { refs, base, inline } = parsePage(doc.buf.toString('utf8'));
+    for (const js of inline) listen(js, 'the page itself');
     let baseDir = posix.dirname(pagePath);
     let externalBase = null;
     if (base) {
@@ -478,6 +533,8 @@ export async function weighDir(dir, options = {}) {
       else visit(ref, baseDir, pagePath);
     }
     for (const key of files.keys()) deferred.delete(key);
+    const asked = runtimeProblem(mergeRuntime(runtime));
+    if (asked) problems.push(asked);
 
     const page = settle({
       page: pagePath,
@@ -551,6 +608,11 @@ export async function weighUrl(pageUrl, options = {}) {
   const deferred = new Map();
   const problems = [];
   const claimed = new Set([doc.url]);
+  const runtime = [];
+  const listen = (js, where) => {
+    const names = findRuntimeLoading(js);
+    if (names.length) runtime.push({ names, where });
+  };
   files.set(doc.url, { path: doc.url, bytes: doc.wire, kind: 'document', via: null, thirdParty: false });
 
   let active = 0;
@@ -587,16 +649,20 @@ export async function weighUrl(pageUrl, options = {}) {
     const text = () => got.body.toString('utf8');
     if (ref.kind === 'style') {
       await Promise.all(extractCssRefs(text()).map((r) => visit({ ...r, lazy: false, module: false }, got.url, key)));
-    } else if (ref.kind === 'script' && ref.module) {
-      await Promise.all(extractJsImports(text()).map((r) => visit({ url: r.url, kind: 'script', module: true, lazy: r.lazy }, got.url, key)));
+    } else if (ref.kind === 'script') {
+      listen(text(), got.url);
+      if (ref.module) await Promise.all(extractJsImports(text()).map((r) => visit({ url: r.url, kind: 'script', module: true, lazy: r.lazy }, got.url, key)));
     }
   };
 
-  const { refs, base } = parsePage(doc.body.toString('utf8'));
+  const { refs, base, inline } = parsePage(doc.body.toString('utf8'));
+  for (const js of inline) listen(js, 'the page itself');
   let baseUrl = doc.url;
   if (base) { try { baseUrl = new URL(base, doc.url).href; } catch { /* ignore a broken <base> */ } }
   await Promise.all(refs.map((ref) => visit(ref, baseUrl, doc.url)));
   for (const key of files.keys()) deferred.delete(key);
+  const asked = runtimeProblem(mergeRuntime(runtime));
+  if (asked) problems.push(asked);
 
   const page = settle({
     page: pageUrl,
@@ -640,7 +706,7 @@ export function renderScorecard(report, { verbose = false, color = false, option
       if (shown.length < sorted.length) lines.push(dim(`          … and ${sorted.length - shown.length} smaller files (--verbose lists them)`));
     }
     for (const x of p.problems) {
-      const serious = x.type !== 'external' || options.external === 'fail';
+      const serious = !isWarning(x, options.external);
       lines.push(`        ${serious ? red('x') : dim('!')} ${x.detail}`);
     }
     if (verbose && p.deferred.length) {
@@ -682,13 +748,31 @@ folder: { "budget": "100kb", "requests": 10, "ignore": [], "pages": {
 
 class UsageError extends Error {}
 
+const CONFIG_KEYS = ['budget', 'requests', 'encoding', 'external', 'ignore', 'pages'];
+const PAGE_KEYS = ['budget', 'requests'];
+
 function readConfig(dirs) {
   for (const dir of dirs) {
     const file = path.join(dir, 'onebar.json');
     if (!fs.existsSync(file)) continue;
+    // It is there, so someone set limits in it. Weighing with the defaults instead would
+    // pass or fail pages against limits nobody chose.
+    let text;
+    try { text = fs.readFileSync(file, 'utf8'); } catch (err) {
+      throw new UsageError(`${file}: onebar.json could not be read: ${err.message}`);
+    }
     let raw;
-    try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (err) {
+    try { raw = JSON.parse(text); } catch (err) {
       throw new UsageError(`${file} is not valid JSON: ${err.message}`);
+    }
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new UsageError(`${file} has to hold one JSON object of settings`);
+    for (const key of Object.keys(raw)) {
+      if (!CONFIG_KEYS.includes(key)) throw new UsageError(`${file}: unknown setting "${key}" (the settings are ${CONFIG_KEYS.join(', ')})`);
+    }
+    for (const [name, v] of Object.entries(raw.pages && typeof raw.pages === 'object' ? raw.pages : {})) {
+      for (const key of Object.keys(v && typeof v === 'object' ? v : {})) {
+        if (!PAGE_KEYS.includes(key)) throw new UsageError(`${file}: unknown setting "${key}" for page ${name} (a page can set ${PAGE_KEYS.join(', ')})`);
+      }
     }
     const out = {};
     if (raw.budget != null) out.budget = parseSize(raw.budget);

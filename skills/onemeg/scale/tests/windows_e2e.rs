@@ -165,3 +165,38 @@ fn a_slow_first_start_is_tried_again_and_the_fastest_start_counts() {
     assert_eq!(over.len(), 1, "{text}");
     assert!(over[0].contains("\"startup\""), "{text}");
 }
+
+#[test]
+fn a_helper_the_task_leaves_running_is_stopped_and_the_scorecard_says_so() {
+    // A copy of the stand-in app under a name of its own: finding it running afterwards
+    // can only mean the task's helper was left behind.
+    let helper = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("leftbehind.exe");
+    std::fs::copy(stall(), &helper).unwrap();
+    // `start` returns at once, so the task ends well with the helper still open.
+    let task = format!("start \"\" \"{}\" 0", helper.display());
+    let out = scale(&["weigh", &stall(), "--settle", "1", "--max-cpu", "100", "--settle-max", "1", "--sample", "1", "--task", &task, "--max-file", "64mb", "--json", "--", "0"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(text.contains("the task left ") && text.contains("running when it ended"), "{text}");
+    let list = Command::new(system32("tasklist.exe")).args(["/FI", "IMAGENAME eq leftbehind.exe", "/NH"]).output().unwrap();
+    let list = String::from_utf8_lossy(&list.stdout).to_lowercase();
+    assert!(!list.contains("leftbehind.exe"), "the task's helper was left running: {list}");
+}
+
+#[test]
+fn what_was_not_checked_is_named_with_the_reason() {
+    // A console program has no window, so neither freeze nor startup can be timed for it.
+    let ping = system32("ping.exe");
+    let out = scale(&["weigh", &ping, "--settle", "1", "--max-cpu", "100", "--sample", "1", "--max-memory", "64mb", "--json", "--", "-n", "60", "127.0.0.1"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
+    let at = text.find("\"notChecked\"").unwrap_or_else(|| panic!("no notChecked in {text}"));
+    let list = &text[at..];
+    assert!(list.contains("\"kept\"") && list.contains("--task"), "{list}");
+    assert!(list.contains("\"freeze\"") && list.contains("the app showed no window"), "{list}");
+    assert!(list.contains("\"startup\"") && list.contains("the app has no window to wait for"), "{list}");
+    // A window app with a task has every limit held against it.
+    let out = scale(&["weigh", &stall(), "--settle", "1", "--max-cpu", "100", "--settle-max", "1", "--sample", "1", "--task", WAIT, "--max-file", "64mb", "--json", "--", "0"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("\"notChecked\": []"), "{text}");
+}

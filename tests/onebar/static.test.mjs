@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { site, gz, noise, DEFAULTS, page, fileOf } from './helpers.mjs';
-import { parseSize, extractRefs, extractCssRefs, transferSize, weighDir } from '../../skills/onebar/scripts/weigh.mjs';
+import { parseSize, extractRefs, extractCssRefs, transferSize, weighDir, findRuntimeLoading } from '../../skills/onebar/scripts/weigh.mjs';
 
 test('parseSize reads bytes, kB and MB (1 kB = 1000 bytes)', () => {
   assert.equal(parseSize('2048'), 2048);
@@ -233,4 +233,36 @@ test('extractCssRefs: imports, urls, one file per @font-face', () => {
 
 test('a directory with no html is an error', async () => {
   await assert.rejects(weighDir(site({ 'readme.txt': 'x' }), DEFAULTS), /no html/i);
+});
+
+test('a script that loads more while it runs is pointed out, and does not fail the page', async () => {
+  const dir = site({
+    'index.html': '<script src="app.js"></script><script>new Image().src = "/pixel.gif";</script>',
+    'app.js': 'fetch("/api/menu.json").then((r) => r.json()).then(show);',
+    'quiet.html': '<script src="quiet.js"></script><script>document.title = "hi";</script>',
+    'quiet.js': 'document.body.className = "ready";',
+  });
+  const report = await weighDir(dir, DEFAULTS);
+  const p = page(report, '/index.html');
+  const seen = p.problems.filter((x) => x.type === 'runtime');
+  assert.equal(seen.length, 1, JSON.stringify(p.problems));
+  assert.match(seen[0].detail, /fetch in \/app\.js/);
+  assert.match(seen[0].detail, /new Image in the page itself/);
+  assert.match(seen[0].detail, /not counted/);
+  assert.equal(p.pass, true);
+  assert.equal(page(report, '/quiet.html').problems.length, 0);
+  assert.equal(report.pass, true);
+});
+
+test('findRuntimeLoading names the ways a script can ask for more', () => {
+  const names = (js) => findRuntimeLoading(js);
+  assert.deepEqual(names('const x = 1; el.textContent = "fetch the menu";'), []);
+  assert.deepEqual(names('window.fetch(url)'), ['fetch']);
+  assert.deepEqual(names('cache.prefetch(url); refetch()'), []);
+  assert.deepEqual(names('const r = new XMLHttpRequest()'), ['XMLHttpRequest']);
+  assert.deepEqual(names('const s = document.createElement("script"); s.src = u'), ['createElement("script")']);
+  assert.deepEqual(names('document.createElement("div")'), []);
+  assert.deepEqual(names('import(`./pages/${name}.js`)'), ['import() of a computed path']);
+  assert.deepEqual(names('import("./known.js")'), []);
+  assert.deepEqual(names('new Worker("w.js"); new WebSocket(u)'), ['new Worker', 'new WebSocket']);
 });

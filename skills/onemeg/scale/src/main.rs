@@ -75,7 +75,10 @@ fn shipped_size(a: &Args) -> Result<Option<u64>, String> {
 fn read_config() -> Result<BTreeMap<String, String>, String> {
     match std::fs::read_to_string("onemeg.json") {
         Ok(text) => budget::parse_flat_json(&text).map_err(|e| format!("onemeg.json is not valid: {e}")),
-        Err(_) => Ok(BTreeMap::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        // It is there, so someone set limits in it. Weighing with the defaults instead
+        // would pass or fail an app against limits nobody chose.
+        Err(e) => Err(format!("onemeg.json could not be read: {e}")),
     }
 }
 
@@ -94,13 +97,63 @@ fn weigh(a: &Args) -> Result<bool, String> {
     }
 
     let verdicts = budget::judge(&m, &budget);
+    let skipped = not_checked(a, &timing, &m, &budget);
     if a.json {
-        println!("{}", report::json(&m, &verdicts, &budget, &notes, sys::MEMORY_SOURCE, sys::cpu_source()));
+        println!("{}", report::json(&m, &verdicts, &skipped, &budget, &notes, sys::MEMORY_SOURCE, sys::cpu_source()));
     } else {
         let color = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
-        println!("{}", report::text(&m, &verdicts, &budget, &notes, color));
+        println!("{}", report::text(&verdicts, &skipped, &m, &budget, &notes, color));
     }
     Ok(verdicts.iter().all(|v| v.pass))
+}
+
+/// The limits of the class that nothing was held against, each with the reason. A pass
+/// says nothing about these, so the scorecard has to.
+fn not_checked(a: &Args, timing: &args::Timing, m: &Measurement, b: &budget::Budget) -> Vec<budget::Skipped> {
+    let mut out = Vec::new();
+    let mut skip = |metric: &'static str, limit: String, why: &str| out.push(budget::Skipped { metric, limit, why: why.to_string() });
+    let size = budget::format_size;
+    if m.file_bytes.is_none() {
+        skip("file", size(b.max_file), "no file was named; --ship <folder> weighs what the app ships as");
+    }
+    if a.file_only {
+        let why = "only the file was weighed";
+        skip("memory", size(b.max_memory), why);
+        skip("peak", size(b.max_peak), why);
+        skip("kept", size(b.max_kept), why);
+        skip("idle CPU", format!("{:.1} %", b.max_cpu), why);
+        skip("freeze", format!("{} ms", b.max_freeze_ms), why);
+        skip("startup", format!("{} ms", b.max_startup_ms), why);
+        return out;
+    }
+    let cannot = "this system cannot measure it";
+    if m.private.is_none() {
+        skip("memory", size(b.max_memory), cannot);
+    }
+    if m.peak_private.is_none() {
+        skip("peak", size(b.max_peak), cannot);
+    }
+    if m.kept.is_none() {
+        skip("kept", size(b.max_kept), if timing.task.is_none() { "no --task was given, so the app was weighed at rest only" } else { cannot });
+    }
+    if m.cpu_percent.is_none() {
+        skip("idle CPU", format!("{:.1} %", b.max_cpu), cannot);
+    }
+    let no_timing = "timing a window is not built for this system yet";
+    if m.freeze_ms.is_none() {
+        skip("freeze", format!("{} ms", b.max_freeze_ms), if sys::SEES_WINDOWS { "the app showed no window" } else { no_timing });
+    }
+    if m.startup_ms.is_none() {
+        let why = if a.pid.is_some() {
+            "the app was already running"
+        } else if sys::TIMES_STARTUP {
+            "the app has no window to wait for"
+        } else {
+            no_timing
+        };
+        skip("startup", format!("{} ms", b.max_startup_ms), why);
+    }
+    out
 }
 
 /// CPU time each process has used so far.
@@ -268,7 +321,7 @@ impl Run<'_> {
     }
 
     /// Run the command that makes the app work, watching the app the whole time.
-    fn task(&mut self, command: &str, timeout: f64) -> Result<(), String> {
+    fn task(&mut self, command: &str, timeout: f64, notes: &mut Vec<String>) -> Result<(), String> {
         let pids = self.tracker.pids();
         let root = self.launched.as_ref().map(|l| l.child.id()).or(self.a.pid);
         let main = root.filter(|pid| pids.contains(pid)).or(pids.first().copied()).unwrap_or(0);
@@ -314,6 +367,34 @@ impl Run<'_> {
             }
             let _ = child.kill();
             let _ = child.wait();
+        } else {
+            // The task is over, so nothing of it should be left. A helper it started and
+            // did not wait for could go on working the app while it is weighed again,
+            // and would outlive this program. What a shell cleans up by itself gets a
+            // moment to go first.
+            let ours = self.tracker.pids();
+            let t0 = Instant::now();
+            let left = loop {
+                if let Ok(all) = sys::procs() {
+                    family.update(&all);
+                }
+                let left: Vec<u32> = family.pids().into_iter().filter(|pid| !ours.contains(pid)).collect();
+                if left.is_empty() || t0.elapsed() >= Duration::from_millis(500) {
+                    break left;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            };
+            if !left.is_empty() {
+                for pid in &left {
+                    sys::terminate(*pid);
+                }
+                let n = left.len();
+                notes.push(format!(
+                    "the task left {n} {} running when it ended; {} stopped so the app could be weighed alone",
+                    if n == 1 { "process" } else { "processes" },
+                    if n == 1 { "it was" } else { "they were" }
+                ));
+            }
         }
         self.in_task = false;
         outcome
@@ -333,7 +414,7 @@ impl Run<'_> {
         // From here on, a window that stops answering is a freeze.
         self.watch = sys::FreezeWatch::start();
         if let Some(command) = &timing.task {
-            self.task(command, timing.task_timeout)?;
+            self.task(command, timing.task_timeout, notes)?;
             self.quiet(timing, notes, true)?;
             let after = self.sample(timing.sample)?;
             m.after = Some(after.private);
@@ -358,9 +439,6 @@ impl Run<'_> {
         m.process_count = last.len();
         if !m.exact {
             notes.push("memory is a looser number than usual on this system; treat it as an upper bound".into());
-        }
-        if timing.task.is_some() && sys::SEES_WINDOWS && m.freeze_ms.is_none() {
-            notes.push("the app showed no window, so there was no freeze to time".into());
         }
         Ok(())
     }

@@ -204,7 +204,8 @@ fn without_a_task_only_the_peak_is_added() {
     let peak = field(&out, "peakPrivateBytes");
     assert!(peak >= field(&out, "privateBytes") && peak < 4.0 * MB as f64, "{out}");
     assert!(out.contains("\"keptBytes\": null") && out.contains("\"freezeMs\": null"), "{out}");
-    assert!(out.contains("\"metric\": \"peak\"") && !out.contains("\"metric\": \"kept\""), "{out}");
+    let judged = &out[..out.find("\"notChecked\"").unwrap()];
+    assert!(judged.contains("\"metric\": \"peak\"") && !judged.contains("\"metric\": \"kept\""), "{out}");
 }
 
 #[test]
@@ -309,4 +310,57 @@ fn a_task_that_is_stopped_takes_everything_it_started_with_it() {
     assert_eq!(code, 2, "{err}");
     assert!(!running("sleep 97.32"), "the task's child was left running");
     assert!(started.elapsed().as_secs() < 40, "the scale waited for a task it had stopped");
+}
+
+#[test]
+fn a_helper_the_task_leaves_running_is_stopped_and_the_scorecard_says_so() {
+    // The task ends well, but leaves a sleep in the background. Left alone it could go on
+    // working the app, and it would outlive the scale.
+    let started = std::time::Instant::now();
+    let (code, out, err) = weigh(&["--task", "sleep 97.41 & true"], &["hog", "1"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("the task left 1 process running"), "{out}");
+    assert!(!running("sleep 97.41"), "the task's helper was left running");
+    assert!(started.elapsed().as_secs() < 40, "the scale waited for the helper");
+    // a task that cleans up after itself gets no such note
+    let (code, out, err) = weigh(&["--task", "sleep 0.2"], &["hog", "1"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!out.contains("left"), "{out}");
+}
+
+#[test]
+fn a_config_file_that_is_there_but_cannot_be_read_is_an_error() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("with-unreadable-config");
+    // A folder where the file should be: it exists, and reading it fails.
+    std::fs::create_dir_all(dir.join("onemeg.json")).unwrap();
+    let h = helper().to_str().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_onemeg")).args(["weigh", h, "--file-only"]).current_dir(&dir).output().unwrap();
+    assert_eq!(out.status.code(), Some(2), "{}", String::from_utf8_lossy(&out.stdout));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("onemeg.json") && err.contains("could not be read"), "{err}");
+}
+
+#[test]
+fn readings_that_were_not_taken_are_named_with_the_reason() {
+    // Linux has no way yet to time a window, so two of the class's limits go unchecked.
+    let (code, out, err) = weigh(&["--task", POKE], &["burst", "4"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let at = out.find("\"notChecked\"").unwrap_or_else(|| panic!("no notChecked in {out}"));
+    let list = &out[at..out[at..].find(']').map(|e| at + e).unwrap()];
+    assert!(list.contains("\"startup\"") && list.contains("\"freeze\""), "{list}");
+    assert!(list.contains("300 ms") && list.contains("100 ms"), "the limits that went unchecked: {list}");
+    assert!(!list.contains("\"kept\""), "kept was measured: {list}");
+    // without a task, kept joins them
+    let (_, out, _) = weigh(&[], &["hog", "1"]);
+    let at = out.find("\"notChecked\"").unwrap();
+    assert!(out[at..].contains("\"kept\"") && out[at..].contains("--task"), "{out}");
+    // and the scorecard for people says it too
+    let h = helper().to_str().unwrap();
+    let text = scale(&["weigh", h, "--settle", "0.6", "--settle-max", "0.6", "--sample", "1", "--", "hog", "1"]);
+    let text = String::from_utf8_lossy(&text.stdout).into_owned();
+    assert!(text.contains("not checked: kept") && text.contains("not checked: freeze, startup"), "{text}");
+    // only the file: nothing else was looked at, and it says so once
+    let text = scale(&["weigh", h, "--file-only"]);
+    let text = String::from_utf8_lossy(&text.stdout).into_owned();
+    assert!(text.contains("not checked: memory, peak, kept, idle CPU, freeze, startup"), "{text}");
 }

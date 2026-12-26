@@ -34,6 +34,25 @@ Not seen at all: anything JavaScript fetches or injects at run time. That is
 a limit of reading files instead of running a browser. It is also why the
 skill forbids moving content behind script to pass.
 
+The scale can't weigh that, but it can tell when it is likely. It reads
+every script a page loads, and the scripts written into the page, for the
+ways a script asks for more: `fetch`, `XMLHttpRequest`, `import()` of a
+path worked out at run time, `new Image`, `createElement` of a script,
+image, frame or stylesheet, workers, `WebSocket`, `EventSource` and
+`sendBeacon`. A page that has any of them gets a line marked `!`:
+
+```
+  PASS  /index.html   22.9 kB  [#####...............]   4 req
+        ! scripts ask for more while the page runs (fetch in /js/app.js).
+          That weight is not counted here: check this page in a browser's
+          network panel too
+```
+
+It is a warning, not a failure: the scale has no number to hold against the
+budget, and a mention in a comment sets it off too. In `--json` it is a
+problem of type `runtime`. Treat the page's weight as a lower bound until
+the same page has been checked in a browser.
+
 A file used twice on a page is counted once. A file shared by ten pages is
 counted on each of them: every page is weighed as a first visit with an
 empty cache.
@@ -101,3 +120,7 @@ after deploying.
 ```
 
 Command-line flags win over the file. Page overrides apply either way.
+
+A file that is there but can't be read, isn't valid JSON, or has a setting
+the scale doesn't know (a misspelt `budget`, say) is an error, exit 2. The
+scale never falls back to the defaults quietly.

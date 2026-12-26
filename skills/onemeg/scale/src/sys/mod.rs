@@ -1,7 +1,7 @@
 //! What the scale needs from the operating system, and the process-tree bookkeeping
 //! that is the same everywhere.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -28,6 +28,9 @@ pub struct Proc {
     pub pid: u32,
     pub ppid: u32,
     pub group: u32,
+    /// When the process started, in whatever unit the system counts in; only ever
+    /// compared with other start times. 0 when it is not known.
+    pub started: u64,
 }
 
 /// What one process costs right now.
@@ -110,28 +113,70 @@ impl FreezeWatch {
 /// Follows an app and everything it starts, even when the first process exits.
 #[derive(Debug)]
 pub struct Tracker {
-    known: BTreeSet<u32>,
+    /// The processes that are part of the family now, each with its start time.
+    known: BTreeMap<u32, u64>,
     /// Every process that was ever part of the family, so a child that shows up after
     /// its parent has gone is still recognised.
-    ever: BTreeSet<u32>,
+    ever: Vec<Life>,
     group: u32,
+}
+
+#[derive(Debug)]
+/// One process that was part of the family: its id, and the stretch of time in which a
+/// child naming that id as its parent can really be its child. Ids are handed out again
+/// once a process has gone, so the id alone is not enough.
+struct Life {
+    pid: u32,
+    /// 0 until the process has been seen.
+    started: u64,
+    /// The start of whatever was seen holding the id after it, or the newest start time
+    /// on the system when it was found gone. `u64::MAX` while it lives.
+    ended: u64,
 }
 
 impl Tracker {
     /// `group` is the process group the app was started in, or 0 when there is none.
     pub fn new(root: u32, group: u32) -> Self {
-        Tracker { known: BTreeSet::from([root]), ever: BTreeSet::from([root]), group }
+        Tracker { known: BTreeMap::from([(root, 0)]), ever: vec![Life { pid: root, started: 0, ended: u64::MAX }], group }
     }
 
-    /// Bring the set up to date with a fresh process list: adopt new descendants and
-    /// group members first, then forget what has exited.
+    fn life(&mut self, pid: u32, started: u64) -> Option<&mut Life> {
+        self.ever.iter_mut().rev().find(|l| l.pid == pid && l.started == started)
+    }
+
+    /// Bring the set up to date with a fresh process list: let go of ids that now belong
+    /// to someone else, adopt new descendants and group members, then forget what has
+    /// exited.
     pub fn update(&mut self, all: &[Proc]) {
+        for p in all {
+            let Some(&since) = self.known.get(&p.pid) else { continue };
+            if p.started == 0 || since == p.started {
+                continue;
+            }
+            if since == 0 {
+                // First sight of a process that was taken on by its id alone.
+                self.known.insert(p.pid, p.started);
+                if let Some(l) = self.life(p.pid, 0) {
+                    l.started = p.started;
+                }
+            } else {
+                // Same id, different start: ours has exited and this is another process.
+                self.known.remove(&p.pid);
+                if let Some(l) = self.life(p.pid, since) {
+                    l.ended = l.ended.min(p.started);
+                }
+            }
+        }
         loop {
             let mut grew = false;
             for p in all {
-                let ours = self.ever.contains(&p.ppid) || (self.group != 0 && p.group == self.group);
-                if ours && self.known.insert(p.pid) {
-                    self.ever.insert(p.pid);
+                if self.known.contains_key(&p.pid) {
+                    continue;
+                }
+                let child = self.ever.iter().any(|l| l.pid == p.ppid && (p.started == 0 || (l.started <= p.started && p.started < l.ended)));
+                if child || (self.group != 0 && p.group == self.group) {
+                    self.known.insert(p.pid, p.started);
+                    self.ever.push(Life { pid: p.pid, started: p.started, ended: u64::MAX });
                     grew = true;
                 }
             }
@@ -140,11 +185,22 @@ impl Tracker {
             }
         }
         let live: BTreeSet<u32> = all.iter().map(|p| p.pid).collect();
-        self.known.retain(|pid| live.contains(pid));
+        // Anything that names a dead member as its parent and started after this moment
+        // is the child of whoever holds the id next.
+        let now = all.iter().map(|p| p.started).max().unwrap_or(0);
+        let gone: Vec<(u32, u64)> = self.known.iter().filter(|(pid, _)| !live.contains(pid)).map(|(pid, since)| (*pid, *since)).collect();
+        for (pid, since) in gone {
+            self.known.remove(&pid);
+            if now != 0 {
+                if let Some(l) = self.life(pid, since) {
+                    l.ended = l.ended.min(now + 1);
+                }
+            }
+        }
     }
 
     pub fn pids(&self) -> Vec<u32> {
-        self.known.iter().copied().collect()
+        self.known.keys().copied().collect()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -157,7 +213,54 @@ mod tests {
     use super::*;
 
     fn p(pid: u32, ppid: u32) -> Proc {
-        Proc { pid, ppid, group: 0 }
+        Proc { pid, ppid, group: 0, started: 0 }
+    }
+
+    /// A process with a known start time.
+    fn at(pid: u32, ppid: u32, started: u64) -> Proc {
+        Proc { pid, ppid, group: 0, started }
+    }
+
+    #[test]
+    fn a_process_older_than_its_named_parent_is_not_its_child() {
+        // Windows keeps a dead parent's id on the child. When that id is handed to a new
+        // process, the old child seems to belong to it. Start times tell them apart: no
+        // child is older than its parent.
+        let mut t = Tracker::new(10, 0);
+        t.update(&[at(10, 1, 500), at(77, 10, 200), at(11, 10, 600)]);
+        assert_eq!(t.pids(), vec![10, 11]);
+    }
+
+    #[test]
+    fn an_id_taken_over_by_a_new_process_is_no_longer_ours() {
+        let mut t = Tracker::new(10, 0);
+        t.update(&[at(10, 1, 500), at(11, 10, 600)]);
+        assert_eq!(t.pids(), vec![10, 11]);
+        // 11 exited and a stranger was given its id; the stranger starts a child of its own
+        t.update(&[at(10, 1, 500), at(11, 99, 900), at(12, 11, 950)]);
+        assert_eq!(t.pids(), vec![10]);
+        // a child the old 11 started before it went still counts
+        t.update(&[at(10, 1, 500), at(11, 99, 900), at(12, 11, 950), at(13, 11, 700)]);
+        assert_eq!(t.pids(), vec![10, 13]);
+    }
+
+    #[test]
+    fn an_id_reused_inside_the_family_starts_a_new_life() {
+        let mut t = Tracker::new(10, 0);
+        t.update(&[at(10, 1, 500), at(11, 10, 600)]);
+        // 11 exited, and the app's next child happens to get the same id
+        t.update(&[at(10, 1, 500), at(11, 10, 900), at(12, 11, 950)]);
+        assert_eq!(t.pids(), vec![10, 11, 12]);
+    }
+
+    #[test]
+    fn children_of_whoever_takes_a_dead_members_id_later_are_strangers() {
+        let mut t = Tracker::new(10, 0);
+        t.update(&[at(10, 1, 500), at(11, 10, 600), at(50, 1, 650)]);
+        t.update(&[at(10, 1, 500), at(50, 1, 650)]); // 11 is gone
+        // much later a stranger has id 11 and starts a child
+        t.update(&[at(10, 1, 500), at(50, 1, 650), at(11, 50, 900), at(12, 11, 950)]);
+        assert_eq!(t.pids(), vec![10]);
     }
 
     #[test]
@@ -193,7 +296,7 @@ mod tests {
     #[test]
     fn follows_the_process_group_when_the_launcher_vanishes_at_once() {
         let mut t = Tracker::new(10, 10);
-        t.update(&[Proc { pid: 20, ppid: 1, group: 10 }, Proc { pid: 30, ppid: 1, group: 7 }]);
+        t.update(&[Proc { pid: 20, ppid: 1, group: 10, started: 0 }, Proc { pid: 30, ppid: 1, group: 7, started: 0 }]);
         assert_eq!(t.pids(), vec![20]);
     }
 

@@ -287,6 +287,25 @@ it also times how long each window takes to answer. It runs on Windows and
 Linux.
 [Full detail](skills/onemeg/references/measuring.md).
 
+### What the scales don't see
+
+Neither scale passes a thing it didn't look at. Each one says so on the
+scorecard instead.
+
+- **onebar reads files, not a running page.** What a script fetches once it
+  runs is not in the number. The scale reads every script for the ways it
+  can ask for more and marks such a page with a warning, so its weight is
+  known to be a lower bound. Weighing with a real browser is next on the
+  [roadmap](ROADMAP.md).
+- **onemeg times windows on Windows only.** On Linux it measures file,
+  memory, peak, kept and idle CPU; the freeze and startup limits are listed
+  as `not checked` on every run.
+- **Memory is counted by the system it runs on.** Windows and Linux both
+  report the memory that is the app's alone, but not by the same rules.
+  Compare an app with itself or with others weighed on the same system.
+  [The table](skills/onemeg/references/measuring.md#what-each-system-measures)
+  has both.
+
 ## The examples
 
 Each skill carries worked examples the agent can study.

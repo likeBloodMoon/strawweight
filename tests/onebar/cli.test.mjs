@@ -88,3 +88,28 @@ test('--verbose lists every file; problems are always shown', () => {
   assert.equal(warn.status, 0);
   assert.match(warn.stdout, /cdn\.example\.com/);
 });
+
+test('a misspelt setting in onebar.json is a usage error, not a silent default', () => {
+  const dir = site({ 'index.html': '<p>x</p>', 'onebar.json': JSON.stringify({ bugdet: '50kb' }) });
+  const r = run([dir]);
+  assert.equal(r.status, 2, r.stdout);
+  assert.match(r.stderr, /unknown setting "bugdet"/);
+  const inPage = site({ 'index.html': '<p>x</p>', 'onebar.json': JSON.stringify({ pages: { '/index.html': { budgte: '50kb' } } }) });
+  const r2 = run([inPage]);
+  assert.equal(r2.status, 2, r2.stdout);
+  assert.match(r2.stderr, /unknown setting "budgte"/);
+});
+
+test('an onebar.json that is there but cannot be read is a usage error', () => {
+  const dir = site({ 'index.html': '<p>x</p>', 'onebar.json/placeholder': 'a folder where the file should be' });
+  const r = run([dir]);
+  assert.equal(r.status, 2, r.stdout);
+  assert.match(r.stderr, /onebar\.json could not be read/);
+});
+
+test('the scorecard marks script-loaded weight with a warning, not a failure', () => {
+  const dir = site({ 'index.html': '<script src="app.js"></script>', 'app.js': 'fetch("/more.json")' });
+  const r = run([dir]);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /! .*fetch in \/app\.js/);
+});

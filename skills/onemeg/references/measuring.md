@@ -20,6 +20,10 @@
 Without a task, steps 5 and 6 are skipped and the scorecard says the app
 was weighed at rest only.
 
+A limit that nothing was held against is never left out quietly. The
+scorecard lists it as `not checked` with the reason, and `--json` lists it
+under `notChecked`. A pass covers what was checked and nothing else.
+
 ## The task
 
 A task is any command that makes the app do its real work and then undo it:
@@ -39,6 +43,9 @@ or in `onemeg.json`: `{ "task": "powershell -File open-and-close.ps1" }`.
   not a reading. The scale then stops the task and everything the
   task started.
 - Its own processes are not counted as the app.
+- It must finish what it starts. A helper it leaves running when it ends
+  could go on working the app while the app is weighed again, so the scale
+  stops it and the scorecard says so.
 - End it on the undo step plus a short pause. The scale then waits for the
   app to go quiet before it weighs what was kept.
 
@@ -118,6 +125,28 @@ The scale follows children, grandchildren and so on, including the case
 where the first process starts the real app and exits. Web views and helper
 processes are part of the app and are counted.
 
+A system hands a process id out again once its process has gone. The scale
+keeps each process's start time beside its id, so a newcomer that is given
+an old id is not taken for the app, and neither are its children.
+
+## What each system measures
+
+| Reading | Windows | Linux |
+|---|---|---|
+| file | yes | yes |
+| memory, peak, kept | private working set, the Memory column in Task Manager | private pages in RAM plus swap, from `smaps_rollup` |
+| idle CPU | processor cycles, counted exactly at every switch | clock ticks of 10 ms |
+| freeze | yes, for an app with a window | not yet |
+| startup | yes, for an app with a window | not yet |
+
+The two memory readings answer the same question, how much memory is this
+app's alone, but they are counted by different systems and are not the same
+number. Compare an app with itself, or with other apps weighed on the same
+system. The class limits were set from programs weighed on Windows.
+
+On Linux a pass therefore leaves the freeze and startup limits of the class
+unchecked, and the scorecard says so on every run.
+
 ## What it can't tell you
 
 - **Work you didn't put in the task.** Peak, kept and freeze describe the
@@ -128,8 +157,8 @@ processes are part of the app and are counted.
   an app look lighter than it is. Weigh it visible and untouched.
 - **Display.** A windowed app needs a desktop session to start. On a
   machine without one, `--file-only` still weighs the file.
-- **Freezes on Linux.** The scale can't ask windows there. Everything else
-  is measured.
+- **Freeze and startup on Linux.** The scale can't time a window there yet.
+  Both are listed as not checked.
 - **A window that answers but ignores you.** The freeze reading times how
   long a window takes to answer a message. A program that keeps answering
   messages while it is too busy to handle the keyboard and mouse, for
@@ -185,6 +214,10 @@ grep -E '^(Private_|Swap:)' /proc/$(pidof app)/smaps_rollup   # add these up, in
   "sample": 5
 }
 ```
+
+A file that is there but can't be read, isn't valid JSON, or has a setting
+the scale doesn't know is an error, exit 2. The scale never falls back to
+the defaults quietly: that would judge the app against limits nobody chose.
 
 The class sets every limit. A single limit in the file wins over the class,
 and a flag wins over the file. The peak limit is never taken as lower than
