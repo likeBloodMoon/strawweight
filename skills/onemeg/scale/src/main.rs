@@ -90,12 +90,12 @@ fn weigh(a: &Args) -> Result<bool, String> {
     let mut notes = Vec::new();
 
     if !a.file_only {
-        measure_running(a, &timing, &mut m, &mut notes)?;
+        measure_running(a, &timing, budget.max_startup_ms, &mut m, &mut notes)?;
     }
 
     let verdicts = budget::judge(&m, &budget);
     if a.json {
-        println!("{}", report::json(&m, &verdicts, &budget, &notes, sys::MEMORY_SOURCE));
+        println!("{}", report::json(&m, &verdicts, &budget, &notes, sys::MEMORY_SOURCE, sys::cpu_source()));
     } else {
         let color = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
         println!("{}", report::text(&m, &verdicts, &budget, &notes, color));
@@ -213,6 +213,9 @@ impl Run<'_> {
         let mut first: BTreeMap<u32, Duration> = BTreeMap::new();
         let mut last: BTreeMap<u32, Duration> = BTreeMap::new();
         let (mut first_at, mut last_at) = (None, Instant::now());
+        let mut first_cycles: BTreeMap<u32, f64> = BTreeMap::new();
+        let mut last_cycles: BTreeMap<u32, f64> = BTreeMap::new();
+        let (mut core_first, mut core_last) = (None, None);
         let mut final_stats = Vec::new();
         loop {
             let stats = self.look()?;
@@ -225,6 +228,14 @@ impl Run<'_> {
                 for (pid, s) in &stats {
                     first.entry(*pid).or_insert(s.cpu);
                     last.insert(*pid, s.cpu);
+                    if let Some(cycles) = s.cycles {
+                        first_cycles.entry(*pid).or_insert(cycles);
+                        last_cycles.insert(*pid, cycles);
+                    }
+                }
+                if let Some(core) = stats.first().and_then(|(_, s)| s.core_cycles) {
+                    core_first.get_or_insert(core);
+                    core_last = Some(core);
                 }
                 final_stats = stats;
             }
@@ -242,6 +253,15 @@ impl Run<'_> {
             if wall > 0.0 {
                 let used: f64 = last.iter().map(|(pid, end)| end.saturating_sub(first[pid]).as_secs_f64()).sum();
                 cpu_percent = Some(used / wall * 100.0);
+            }
+        }
+        // Where the system counts processor cycles, use them: the app's cycles over the
+        // cycles one core had in the same stretch. Both are the same kind of count, so the
+        // processor changing speed in between does not bend the result.
+        if let (Some(a), Some(b)) = (core_first, core_last) {
+            if b > a && last_cycles.len() == last.len() {
+                let used: f64 = last_cycles.iter().map(|(pid, end)| (end - first_cycles[pid]).max(0.0)).sum();
+                cpu_percent = Some(used / (b - a) * 100.0);
             }
         }
         Ok(Reading { private: median(privates), resident: median(residents), cpu_percent, last: final_stats })
@@ -302,14 +322,16 @@ impl Run<'_> {
     fn weigh(&mut self, timing: &args::Timing, m: &mut Measurement, notes: &mut Vec<String>) -> Result<(), String> {
         self.quiet(timing, notes, false)?;
 
-        // Startup is over: from here on, a window that stops answering is a freeze.
-        self.watch = sys::FreezeWatch::start();
+        // Nothing touches the app while it is weighed at rest. Timing freezes means
+        // sending its window messages, and that would show up as CPU it did not ask for.
         let idle = self.sample(timing.sample)?;
         m.private = Some(idle.private);
         m.resident = Some(idle.resident);
         m.cpu_percent = idle.cpu_percent;
         let mut last = idle.last;
 
+        // From here on, a window that stops answering is a freeze.
+        self.watch = sys::FreezeWatch::start();
         if let Some(command) = &timing.task {
             self.task(command, timing.task_timeout)?;
             self.quiet(timing, notes, true)?;
@@ -317,6 +339,15 @@ impl Run<'_> {
             m.after = Some(after.private);
             m.kept = Some(after.private.saturating_sub(idle.private));
             last = after.last;
+        } else if self.watch.is_some() && !sys::windows_of(&self.tracker.pids()).is_empty() {
+            // No task: still listen for a short while, so an app that stalls with
+            // nothing to do is caught.
+            let listen = Duration::from_secs_f64(timing.sample.min(2.0));
+            let t0 = Instant::now();
+            while t0.elapsed() < listen {
+                self.look()?;
+                std::thread::sleep(Duration::from_millis(100));
+            }
         }
 
         m.peak_private = Some(self.peak);
@@ -335,15 +366,56 @@ impl Run<'_> {
     }
 }
 
-fn measure_running(a: &Args, timing: &args::Timing, m: &mut Measurement, notes: &mut Vec<String>) -> Result<(), String> {
-    let started = Instant::now();
+/// Stop an app that was started here, and everything it started.
+fn stop(mut l: sys::Launched) {
+    let mut family = sys::Tracker::new(l.child.id(), l.group);
+    if let Ok(all) = sys::procs() {
+        family.update(&all);
+    }
+    for pid in family.pids() {
+        sys::terminate(pid);
+    }
+    let _ = l.child.kill();
+    let _ = l.child.wait();
+}
+
+fn measure_running(a: &Args, timing: &args::Timing, max_startup_ms: u64, m: &mut Measurement, notes: &mut Vec<String>) -> Result<(), String> {
+    let mut started = Instant::now();
     let mut launched = None;
     let tracker = match a.pid {
         Some(pid) => sys::Tracker::new(pid, 0),
         None => {
             let app = a.app.as_ref().expect("checked by the parser");
-            let l = sys::launch(app, &a.app_args).map_err(|e| format!("could not start {}: {e}", app.display()))?;
-            m.startup_ms = l.startup.map(|d| d.as_millis() as u64);
+            let launch = || sys::launch(app, &a.app_args).map_err(|e| format!("could not start {}: {e}", app.display()));
+            let mut l = launch()?;
+            let first = l.startup;
+            let mut fastest = l.startup;
+            // The first start of a program that was just built or downloaded includes the
+            // system reading and checking the new file, which is not the program's doing.
+            // A start over the limit is tried again, twice at most, and the fastest counts.
+            let mut starts = 1;
+            while starts < 3 && !l.startup_gave_up && fastest.is_some_and(|s| s.as_millis() as u64 > max_startup_ms) {
+                stop(l);
+                std::thread::sleep(Duration::from_millis(300));
+                started = Instant::now();
+                l = launch()?;
+                starts += 1;
+                fastest = match (fastest, l.startup) {
+                    (Some(a), Some(b)) => Some(a.min(b)),
+                    (a, b) => a.or(b),
+                };
+            }
+            if let (true, Some(first), Some(fastest)) = (starts > 1, first, fastest) {
+                notes.push(format!(
+                    "started {starts} times: the first start took {} ms and the fastest {} ms. A program's first start after it is built includes the system reading and checking the new file",
+                    first.as_millis(),
+                    fastest.as_millis()
+                ));
+            }
+            if l.startup_gave_up {
+                notes.push("its window was still not ready for input after 15 s".into());
+            }
+            m.startup_ms = fastest.map(|d| d.as_millis() as u64);
             let t = sys::Tracker::new(l.child.id(), l.group);
             launched = Some(l);
             t

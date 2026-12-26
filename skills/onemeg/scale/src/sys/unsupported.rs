@@ -10,6 +10,7 @@ pub struct Launched {
     pub child: Child,
     pub group: u32,
     pub startup: Option<Duration>,
+    pub startup_gave_up: bool,
 }
 
 fn no() -> io::Error {
@@ -53,4 +54,8 @@ pub fn shell(command: &str) -> Command {
 /// Tasks have no process group here; their children are found through their parents.
 pub fn task_group(_task: &Child) -> u32 {
     0
+}
+
+pub fn cpu_source() -> &'static str {
+    "not measured on this system"
 }

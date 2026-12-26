@@ -21,6 +21,7 @@ pub struct Launched {
     pub child: Child,
     pub group: u32,
     pub startup: Option<Duration>,
+    pub startup_gave_up: bool,
 }
 
 /// Start the app in a process group of its own so its whole family can be found later.
@@ -33,7 +34,7 @@ pub fn launch(app: &Path, args: &[String]) -> io::Result<Launched> {
         .process_group(0)
         .spawn()?;
     let group = child.id();
-    Ok(Launched { child, group, startup: None })
+    Ok(Launched { child, group, startup: None, startup_gave_up: false })
 }
 
 struct StatLine {
@@ -89,7 +90,7 @@ fn stat(pid: u32) -> Option<Stat> {
         let field = |k| kb_field(&rollup, k).unwrap_or(0);
         let private = field("Private_Clean:") + field("Private_Dirty:") + field("Private_Hugetlb:") + field("Swap:");
         let resident = field("Rss:");
-        return Some(Stat { private, resident, peak: peak.unwrap_or(resident), committed: None, exact: true, cpu });
+        return Some(Stat { private, resident, peak: peak.unwrap_or(resident), committed: None, exact: true, cpu, cycles: None, core_cycles: None });
     }
     // Older kernels: resident minus shared is close, but counts shared file pages differently.
     let statm = fs::read_to_string(format!("/proc/{pid}/statm")).ok()?;
@@ -97,7 +98,7 @@ fn stat(pid: u32) -> Option<Stat> {
     let page = unsafe { sysconf(SC_PAGESIZE) }.max(1) as u64;
     let resident = n.get(1)? * page;
     let private = resident.saturating_sub(n.get(2)? * page);
-    Some(Stat { private, resident, peak: peak.unwrap_or(resident), committed: None, exact: false, cpu })
+    Some(Stat { private, resident, peak: peak.unwrap_or(resident), committed: None, exact: false, cpu, cycles: None, core_cycles: None })
 }
 
 pub fn stats(pids: &[u32]) -> Vec<(u32, Stat)> {
@@ -134,4 +135,8 @@ pub fn shell(command: &str) -> Command {
 /// The process group a task started by `shell` runs in.
 pub fn task_group(task: &Child) -> u32 {
     task.id()
+}
+
+pub fn cpu_source() -> &'static str {
+    "clock ticks of 10 ms, from /proc/<pid>/stat"
 }

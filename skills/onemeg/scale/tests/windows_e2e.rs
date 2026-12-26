@@ -1,4 +1,7 @@
 //! End-to-end on Windows, using programs every Windows has. Runs in CI on a Windows machine.
+//!
+//! Tests that are not about idle CPU pass a roomy `--max-cpu`: they sample for a second
+//! or two, and a console program doing a little real work must not fail them.
 #![cfg(windows)]
 
 use std::process::{Command, Output};
@@ -23,7 +26,7 @@ fn field(json: &str, key: &str) -> f64 {
 #[test]
 fn a_waiting_console_program_is_weighed_with_task_manager_numbers() {
     let ping = system32("ping.exe");
-    let out = scale(&["weigh", &ping, "--settle", "1", "--sample", "2", "--max-memory", "64mb", "--json", "--", "-n", "60", "127.0.0.1"]);
+    let out = scale(&["weigh", &ping, "--settle", "1", "--max-cpu", "100", "--sample", "2", "--max-memory", "64mb", "--json", "--", "-n", "60", "127.0.0.1"]);
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
     let private = field(&text, "privateBytes");
@@ -37,7 +40,7 @@ fn a_waiting_console_program_is_weighed_with_task_manager_numbers() {
 #[test]
 fn a_program_started_through_a_launcher_is_followed() {
     let cmd = system32("cmd.exe");
-    let out = scale(&["weigh", &cmd, "--settle", "1", "--sample", "1", "--max-memory", "64mb", "--json", "--", "/c", "ping -n 60 127.0.0.1"]);
+    let out = scale(&["weigh", &cmd, "--settle", "1", "--max-cpu", "100", "--sample", "1", "--max-memory", "64mb", "--json", "--", "/c", "ping -n 60 127.0.0.1"]);
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
     assert!(field(&text, "processes") >= 2.0, "cmd and ping at least: {text}");
@@ -46,7 +49,7 @@ fn a_program_started_through_a_launcher_is_followed() {
 #[test]
 fn a_program_that_exits_is_an_error_not_a_pass() {
     let cmd = system32("cmd.exe");
-    let out = scale(&["weigh", &cmd, "--settle", "1", "--sample", "1", "--", "/c", "exit 3"]);
+    let out = scale(&["weigh", &cmd, "--settle", "1", "--max-cpu", "100", "--sample", "1", "--", "/c", "exit 3"]);
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("exited"));
 }
@@ -70,7 +73,7 @@ const WAIT: &str = "ping -n 4 127.0.0.1 >nul";
 
 #[test]
 fn a_window_that_answers_at_once_has_no_freeze_to_speak_of() {
-    let out = scale(&["weigh", &stall(), "--settle", "1", "--settle-max", "1", "--sample", "1", "--task", WAIT, "--max-file", "64mb", "--max-freeze", "300", "--json", "--", "0"]);
+    let out = scale(&["weigh", &stall(), "--settle", "1", "--max-cpu", "100", "--settle-max", "1", "--sample", "1", "--task", WAIT, "--max-file", "64mb", "--max-freeze", "300", "--json", "--", "0"]);
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
     // Well under the 600 ms the other test stalls for; a busy test machine adds a little.
@@ -82,7 +85,7 @@ fn a_window_that_answers_at_once_has_no_freeze_to_speak_of() {
 
 #[test]
 fn a_window_that_stops_answering_is_timed_and_fails() {
-    let out = scale(&["weigh", &stall(), "--settle", "1", "--settle-max", "1", "--sample", "1", "--task", WAIT, "--max-file", "64mb", "--json", "--", "600"]);
+    let out = scale(&["weigh", &stall(), "--settle", "1", "--max-cpu", "100", "--settle-max", "1", "--sample", "1", "--task", WAIT, "--max-file", "64mb", "--json", "--", "600"]);
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(1), "{text}{}", String::from_utf8_lossy(&out.stderr));
     let freeze = field(&text, "freezeMs");
@@ -91,18 +94,18 @@ fn a_window_that_stops_answering_is_timed_and_fails() {
     assert_eq!(over.len(), 1, "{text}");
     assert!(over[0].contains("\"freeze\""), "{text}");
     // the human can allow it
-    let out = scale(&["weigh", &stall(), "--settle", "1", "--settle-max", "1", "--sample", "1", "--max-freeze", "3000", "--max-file", "64mb", "--json", "--", "600"]);
+    let out = scale(&["weigh", &stall(), "--settle", "1", "--max-cpu", "100", "--settle-max", "1", "--sample", "1", "--max-freeze", "3000", "--max-file", "64mb", "--json", "--", "600"]);
     assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stdout));
 }
 
 #[test]
 fn the_task_sees_the_app_and_a_failing_task_is_an_error() {
     let ping = system32("ping.exe");
-    let out = scale(&["weigh", &ping, "--settle", "1", "--sample", "1", "--max-memory", "64mb", "--task", "if \"%ONEMEG_PID%\"==\"\" exit 9", "--json", "--", "-n", "60", "127.0.0.1"]);
+    let out = scale(&["weigh", &ping, "--settle", "1", "--max-cpu", "100", "--sample", "1", "--max-memory", "64mb", "--task", "if \"%ONEMEG_PID%\"==\"\" exit 9", "--json", "--", "-n", "60", "127.0.0.1"]);
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
     assert!(text.contains("\"freezeMs\": null"), "a console program has no window: {text}");
-    let out = scale(&["weigh", &ping, "--settle", "1", "--sample", "1", "--max-memory", "64mb", "--task", "exit 4", "--", "-n", "60", "127.0.0.1"]);
+    let out = scale(&["weigh", &ping, "--settle", "1", "--max-cpu", "100", "--sample", "1", "--max-memory", "64mb", "--task", "exit 4", "--", "-n", "60", "127.0.0.1"]);
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("the task failed"));
 }
@@ -113,8 +116,52 @@ fn a_task_that_is_stopped_takes_everything_it_started_with_it() {
     // output open for a minute and a half, so the scale has to come back long before that.
     let ping = system32("ping.exe");
     let started = std::time::Instant::now();
-    let out = scale(&["weigh", &ping, "--settle", "1", "--sample", "1", "--max-memory", "64mb", "--task", "ping -n 90 127.0.0.1 >nul", "--task-timeout", "1", "--", "-n", "60", "127.0.0.1"]);
+    let out = scale(&["weigh", &ping, "--settle", "1", "--max-cpu", "100", "--sample", "1", "--max-memory", "64mb", "--task", "ping -n 90 127.0.0.1 >nul", "--task-timeout", "1", "--", "-n", "60", "127.0.0.1"]);
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("still running after 1 s"));
     assert!(started.elapsed().as_secs() < 40, "the scale waited for a task it had stopped");
+}
+
+#[test]
+fn an_idle_window_reads_as_idle_and_a_spinning_one_as_about_a_core() {
+    // No --max-cpu here: this is the test of the idle CPU reading. Nothing may touch the
+    // window while it is sampled, so an app that does nothing reads as nothing.
+    let out = scale(&["weigh", &stall(), "--settle-max", "2", "--sample", "3", "--max-file", "64mb", "--json", "--", "0"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(field(&text, "idleCpuPercent") < 0.2, "{text}");
+    assert!(text.contains("\"cpuSource\": \"processor cycles"), "{text}");
+    assert!(field(&text, "freezeMs") < 300.0, "an app is listened to for freezes even without a task: {text}");
+
+    // One thread running flat out is one core: this checks that the app's cycles are set
+    // against the right number of cycles for a core.
+    let out = scale(&["weigh", &stall(), "--settle", "1", "--settle-max", "1", "--sample", "3", "--max-file", "64mb", "--json", "--", "0", "spin"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{text}{}", String::from_utf8_lossy(&out.stderr));
+    let cpu = field(&text, "idleCpuPercent");
+    assert!(cpu > 70.0 && cpu < 130.0, "{text}");
+    let over: Vec<&str> = text.lines().filter(|l| l.contains("\"pass\": false") && l.contains("metric")).collect();
+    assert_eq!(over.len(), 1, "{text}");
+    assert!(over[0].contains("\"idle CPU\""), "{text}");
+}
+
+#[test]
+fn a_slow_first_start_is_tried_again_and_the_fastest_start_counts() {
+    let marker = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("slowfirst-marker");
+    let _ = std::fs::remove_file(&marker);
+    let marker = marker.to_string_lossy().into_owned();
+    let out = scale(&["weigh", &stall(), "--settle", "1", "--max-cpu", "100", "--settle-max", "1", "--sample", "1", "--max-file", "64mb", "--json", "--", "0", "slowfirst", &marker]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(field(&text, "startupMs") < 300.0, "{text}");
+    assert!(text.contains("started 2 times"), "{text}");
+
+    // A program that is slow every time is still over: here the limit is one no start can meet.
+    let out = scale(&["weigh", &stall(), "--settle", "1", "--max-cpu", "100", "--settle-max", "1", "--sample", "1", "--max-file", "64mb", "--max-startup", "0", "--json", "--", "0"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{text}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(text.contains("started 3 times"), "{text}");
+    let over: Vec<&str> = text.lines().filter(|l| l.contains("\"pass\": false") && l.contains("metric")).collect();
+    assert_eq!(over.len(), 1, "{text}");
+    assert!(over[0].contains("\"startup\""), "{text}");
 }

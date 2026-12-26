@@ -40,11 +40,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
-      - name: Test and build the scale
-        run: |
-          cargo test --manifest-path skills/onemeg/scale/Cargo.toml
-          cargo build --release --manifest-path skills/onemeg/scale/Cargo.toml
+      # One command per step. A step that runs two reports only the second, and that
+      # once hid a failing test behind a passing build.
+      - name: Test the scale
+        shell: bash
+        run: cargo test --manifest-path skills/onemeg/scale/Cargo.toml
+      - name: Build the scale
+        shell: bash
+        run: cargo build --release --manifest-path skills/onemeg/scale/Cargo.toml
       - name: Build the example app
+        shell: bash
         run: cargo build --release --manifest-path skills/onemeg/example-app/Cargo.toml
       - name: Weigh the example app, at rest and at work
         shell: bash

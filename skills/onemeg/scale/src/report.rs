@@ -66,7 +66,7 @@ fn opt<T: std::fmt::Display>(v: Option<T>) -> String {
     v.map(|x| x.to_string()).unwrap_or_else(|| "null".into())
 }
 
-pub fn json(m: &Measurement, verdicts: &[Verdict], b: &Budget, notes: &[String], memory_source: &str) -> String {
+pub fn json(m: &Measurement, verdicts: &[Verdict], b: &Budget, notes: &[String], memory_source: &str, cpu_source: &str) -> String {
     let pass = verdicts.iter().all(|v| v.pass);
     let vs: Vec<String> = verdicts
         .iter()
@@ -94,12 +94,13 @@ pub fn json(m: &Measurement, verdicts: &[Verdict], b: &Budget, notes: &[String],
         opt(m.freeze_ms),
     );
     format!(
-        "{{\n  \"tool\": \"onemeg\",\n  \"version\": \"{}\",\n  \"pass\": {},\n  \"budget\": {},\n  \"measured\": {},\n  \"memorySource\": \"{}\",\n  \"verdicts\": [\n{}\n  ],\n  \"notes\": [{}]\n}}",
+        "{{\n  \"tool\": \"onemeg\",\n  \"version\": \"{}\",\n  \"pass\": {},\n  \"budget\": {},\n  \"measured\": {},\n  \"memorySource\": \"{}\",\n  \"cpuSource\": \"{}\",\n  \"verdicts\": [\n{}\n  ],\n  \"notes\": [{}]\n}}",
         env!("CARGO_PKG_VERSION"),
         pass,
         budget,
         measured,
         esc(memory_source),
+        esc(cpu_source),
         vs.join(",\n"),
         ns.join(", "),
     )
@@ -188,7 +189,7 @@ mod tests {
     #[test]
     fn json_has_the_numbers_and_stays_valid_with_quotes() {
         let (m, b) = sample();
-        let j = json(&m, &judge(&m, &b), &b, &["a \"quoted\" note".into()], "source");
+        let j = json(&m, &judge(&m, &b), &b, &["a \"quoted\" note".into()], "source", "ticks");
         assert!(j.contains("\"pass\": false"));
         assert!(j.contains("\"privateBytes\": 12582912"));
         assert!(j.contains("\"committedBytes\": null"));

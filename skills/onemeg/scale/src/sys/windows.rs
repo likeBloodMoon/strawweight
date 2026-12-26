@@ -64,6 +64,18 @@ extern "system" {
     fn TerminateProcess(process: *mut c_void, exit_code: u32) -> i32;
     fn CloseHandle(handle: *mut c_void) -> i32;
     fn GetLastError() -> u32;
+    fn GetActiveProcessorCount(group: u16) -> u32;
+}
+
+/// Whether the last look at the process table could count CPU use in processor cycles.
+static COUNTS_CYCLES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn cpu_source() -> &'static str {
+    if COUNTS_CYCLES.load(std::sync::atomic::Ordering::Relaxed) {
+        "processor cycles, as a share of the cycles one core had"
+    } else {
+        "clock ticks of about 16 ms"
+    }
 }
 
 #[link(name = "user32")]
@@ -101,6 +113,14 @@ fn table() -> io::Result<Vec<Row>> {
     let base = buf.as_ptr().cast::<u8>();
     let limit = buf.len() * 8;
     let mut rows = Vec::new();
+    // Windows counts CPU use two ways. The usual one charges whoever is running when
+    // the clock ticks, about every 16 ms, so a program that wakes briefly is counted by
+    // luck. The other counts processor cycles exactly at every switch. Cycles are not
+    // time, and how many fit in a second can change with the processor's speed, so they
+    // are never turned into time here: the app's cycles are compared with the cycles
+    // every process and the idle process used over the same stretch.
+    let mut all_cycles = 0f64;
+    let mut idle_cycles = 0u64;
     let mut offset = 0usize;
     loop {
         if offset + std::mem::size_of::<ProcessInfo>() > limit {
@@ -122,12 +142,29 @@ fn table() -> io::Result<Vec<Row>> {
                 committed: Some(commit),
                 exact: private_ws > 0,
                 cpu: Duration::from_nanos(ticks * 100),
+                cycles: Some(info.cycle_time as f64),
+                core_cycles: None,
             },
         });
+        all_cycles += info.cycle_time as f64;
+        if info.unique_process_id == 0 {
+            idle_cycles = info.cycle_time;
+        }
         if info.next_entry_offset == 0 {
             break;
         }
         offset += info.next_entry_offset as usize;
+    }
+    // Without the idle process's cycles there is nothing to compare against, and the
+    // reading falls back to clock ticks.
+    let cores = unsafe { GetActiveProcessorCount(0xFFFF) }.max(1) as f64;
+    let core_cycles = (idle_cycles > 0).then_some(all_cycles / cores);
+    COUNTS_CYCLES.store(core_cycles.is_some(), std::sync::atomic::Ordering::Relaxed);
+    for row in &mut rows {
+        row.stat.core_cycles = core_cycles;
+        if core_cycles.is_none() {
+            row.stat.cycles = None;
+        }
     }
     // If this program cannot find itself, the table was not read the way it is laid out,
     // and every number in it would be wrong.
@@ -153,17 +190,23 @@ pub struct Launched {
     pub child: Child,
     pub group: u32,
     pub startup: Option<Duration>,
+    /// True when the window was still not ready for input when the wait was given up.
+    pub startup_gave_up: bool,
 }
+
+const WAIT_TIMEOUT: u32 = 0x102;
 
 /// Start the app and time how long it takes until its window is waiting for input.
 pub fn launch(app: &Path, args: &[String]) -> io::Result<Launched> {
     let started = Instant::now();
     let child = Command::new(app).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
-    // Returns 0 once a windowed app is idle; anything else means no window (a console
-    // program), a timeout or an error, and then there is no startup time to report.
+    // Returns 0 once a windowed app is waiting for input. A timeout means it has a window
+    // that is still not ready, which is a slow start and is reported as one. Anything
+    // else means there is no window to wait for (a console program), and then there is
+    // no startup time.
     let waited = unsafe { WaitForInputIdle(child.as_raw_handle().cast(), 15_000) };
-    let startup = if waited == 0 { Some(started.elapsed()) } else { None };
-    Ok(Launched { child, group: 0, startup })
+    let startup = if waited == 0 || waited == WAIT_TIMEOUT { Some(started.elapsed()) } else { None };
+    Ok(Launched { child, group: 0, startup, startup_gave_up: waited == WAIT_TIMEOUT })
 }
 
 pub fn terminate(pid: u32) {
