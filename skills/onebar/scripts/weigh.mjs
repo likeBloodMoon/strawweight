@@ -358,8 +358,19 @@ const RUNTIME_LOADING = [
   ['sendBeacon', /\.sendBeacon\s*\(/],
 ];
 
+/** A fetch that sends something (a form, a beacon of its own) brings no page weight in. */
+const SENDS = /^[^;]{0,300}?\bmethod\s*:\s*['"`](?:post|put|patch|delete)['"`]/i;
+
 export function findRuntimeLoading(js) {
-  return RUNTIME_LOADING.filter(([, re]) => re.test(js)).map(([name]) => name);
+  return RUNTIME_LOADING.filter(([name, re]) => {
+    if (name !== 'fetch') return re.test(js);
+    // Every fetch call is looked at: one that loads is enough.
+    const each = new RegExp(re.source, 'g');
+    for (let m = each.exec(js); m; m = each.exec(js)) {
+      if (!SENDS.test(js.slice(m.index + m[0].length))) return true;
+    }
+    return false;
+  }).map(([name]) => name);
 }
 
 /** Several inline scripts on one page are named once; files keep their order. */

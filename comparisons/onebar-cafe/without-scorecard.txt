@@ -1,0 +1,36 @@
+onebar · budget 100.0 kB per page · 10 requests · text as gzip
+
+  OVER  /gallery.html   179.9 kB  [####################>  10 req
+            56.5 kB  /fonts/fraunces-var.woff2
+            41.3 kB  /fonts/fraunces-italic-var.woff2
+            19.5 kB  /fonts/figtree-var.woff2
+            19.0 kB  /images/g02-bread-shelves-480.avif
+            13.2 kB  /images/g01-shopfront-480.avif
+          … and 5 smaller files (--verbose lists them)
+        x 179.9 kB is 79.9 kB over the 100.0 kB budget
+  OVER  /index.html     172.6 kB  [####################>   8 req
+            56.5 kB  /fonts/fraunces-var.woff2
+            41.3 kB  /fonts/fraunces-italic-var.woff2
+            34.8 kB  /images/hero-tall-800.avif
+            19.5 kB  /fonts/figtree-var.woff2
+             7.0 kB  /css/style.css
+          … and 3 smaller files (--verbose lists them)
+        x 172.6 kB is 72.6 kB over the 100.0 kB budget
+  OVER  /menu.html      138.0 kB  [####################>   7 req
+            56.5 kB  /fonts/fraunces-var.woff2
+            41.3 kB  /fonts/fraunces-italic-var.woff2
+            19.5 kB  /fonts/figtree-var.woff2
+             7.0 kB  /css/style.css
+             5.4 kB  /favicon.ico
+          … and 2 smaller files (--verbose lists them)
+        x 138.0 kB is 38.0 kB over the 100.0 kB budget
+  OVER  /visit.html     139.7 kB  [####################>   7 req
+            56.5 kB  /fonts/fraunces-var.woff2
+            41.3 kB  /fonts/fraunces-italic-var.woff2
+            19.5 kB  /fonts/figtree-var.woff2
+             7.0 kB  /css/style.css
+             5.7 kB  /visit.html
+          … and 2 smaller files (--verbose lists them)
+        x 139.7 kB is 39.7 kB over the 100.0 kB budget
+
+4 of 4 pages over budget

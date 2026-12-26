@@ -1,0 +1,162 @@
+[
+ {
+  "site": "with",
+  "screen": "phone",
+  "page": "index.html",
+  "onOpenBytes": 70202,
+  "onOpenRequests": 7,
+  "scrolledBytes": 80871,
+  "scrolledRequests": 8,
+  "otherHosts": 0
+ },
+ {
+  "site": "with",
+  "screen": "phone",
+  "page": "menu.html",
+  "onOpenBytes": 21535,
+  "onOpenRequests": 4,
+  "scrolledBytes": 21535,
+  "scrolledRequests": 4,
+  "otherHosts": 0
+ },
+ {
+  "site": "with",
+  "screen": "phone",
+  "page": "gallery.html",
+  "onOpenBytes": 82458,
+  "onOpenRequests": 16,
+  "scrolledBytes": 82458,
+  "scrolledRequests": 16,
+  "otherHosts": 0
+ },
+ {
+  "site": "with",
+  "screen": "phone",
+  "page": "visit.html",
+  "onOpenBytes": 22193,
+  "onOpenRequests": 4,
+  "scrolledBytes": 22193,
+  "scrolledRequests": 4,
+  "otherHosts": 0
+ },
+ {
+  "site": "with",
+  "screen": "desktop",
+  "page": "index.html",
+  "onOpenBytes": 97411,
+  "onOpenRequests": 8,
+  "scrolledBytes": 97411,
+  "scrolledRequests": 8,
+  "otherHosts": 0
+ },
+ {
+  "site": "with",
+  "screen": "desktop",
+  "page": "menu.html",
+  "onOpenBytes": 21535,
+  "onOpenRequests": 4,
+  "scrolledBytes": 21535,
+  "scrolledRequests": 4,
+  "otherHosts": 0
+ },
+ {
+  "site": "with",
+  "screen": "desktop",
+  "page": "gallery.html",
+  "onOpenBytes": 82458,
+  "onOpenRequests": 16,
+  "scrolledBytes": 82458,
+  "scrolledRequests": 16,
+  "otherHosts": 0
+ },
+ {
+  "site": "with",
+  "screen": "desktop",
+  "page": "visit.html",
+  "onOpenBytes": 22193,
+  "onOpenRequests": 4,
+  "scrolledBytes": 22193,
+  "scrolledRequests": 4,
+  "otherHosts": 0
+ },
+ {
+  "site": "without",
+  "screen": "phone",
+  "page": "index.html",
+  "onOpenBytes": 230745,
+  "onOpenRequests": 10,
+  "scrolledBytes": 269283,
+  "scrolledRequests": 11,
+  "otherHosts": 0
+ },
+ {
+  "site": "without",
+  "screen": "phone",
+  "page": "menu.html",
+  "onOpenBytes": 162767,
+  "onOpenRequests": 9,
+  "scrolledBytes": 185060,
+  "scrolledRequests": 11,
+  "otherHosts": 0
+ },
+ {
+  "site": "without",
+  "screen": "phone",
+  "page": "gallery.html",
+  "onOpenBytes": 282660,
+  "onOpenRequests": 19,
+  "scrolledBytes": 282660,
+  "scrolledRequests": 19,
+  "otherHosts": 0
+ },
+ {
+  "site": "without",
+  "screen": "phone",
+  "page": "visit.html",
+  "onOpenBytes": 134624,
+  "onOpenRequests": 7,
+  "scrolledBytes": 134624,
+  "scrolledRequests": 7,
+  "otherHosts": 0
+ },
+ {
+  "site": "without",
+  "screen": "desktop",
+  "page": "index.html",
+  "onOpenBytes": 227656,
+  "onOpenRequests": 11,
+  "scrolledBytes": 227656,
+  "scrolledRequests": 11,
+  "otherHosts": 0
+ },
+ {
+  "site": "without",
+  "screen": "desktop",
+  "page": "menu.html",
+  "onOpenBytes": 169927,
+  "onOpenRequests": 10,
+  "scrolledBytes": 185060,
+  "scrolledRequests": 11,
+  "otherHosts": 0
+ },
+ {
+  "site": "without",
+  "screen": "desktop",
+  "page": "gallery.html",
+  "onOpenBytes": 282660,
+  "onOpenRequests": 19,
+  "scrolledBytes": 282660,
+  "scrolledRequests": 19,
+  "otherHosts": 0
+ },
+ {
+  "site": "without",
+  "screen": "desktop",
+  "page": "visit.html",
+  "onOpenBytes": 134624,
+  "onOpenRequests": 7,
+  "scrolledBytes": 134624,
+  "scrolledRequests": 7,
+  "otherHosts": 0
+ }
+]

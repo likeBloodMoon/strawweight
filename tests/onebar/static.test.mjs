@@ -266,3 +266,13 @@ test('findRuntimeLoading names the ways a script can ask for more', () => {
   assert.deepEqual(names('import("./known.js")'), []);
   assert.deepEqual(names('new Worker("w.js"); new WebSocket(u)'), ['new Worker', 'new WebSocket']);
 });
+
+test('a fetch that sends a form is not taken for loading more', () => {
+  const send = 'fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) })';
+  assert.deepEqual(findRuntimeLoading(send), []);
+  assert.deepEqual(findRuntimeLoading("fetch('/subscribe', {method:'post', body})"), []);
+  // one that sends and one that loads: the loading one still counts
+  assert.deepEqual(findRuntimeLoading(`${send}; fetch("/menu.json")`), ['fetch']);
+  // a GET with options is still loading
+  assert.deepEqual(findRuntimeLoading('fetch(url, { method: "GET", cache: "no-store" })'), ['fetch']);
+});

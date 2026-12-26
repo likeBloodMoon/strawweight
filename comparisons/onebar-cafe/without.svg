@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 692" width="820" height="692" role="img" aria-label="onebar weighing the same site built without the skill. 4 of 4 pages over budget">
+<style>
+text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-size:14px}
+.cap{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;font-weight:600;fill:#e6edf3}
+.txt{fill:#e6edf3}.dim{fill:#8b949e}.b{font-weight:700}.pill{font-size:12px;font-weight:700}
+.ok{fill:#3fb950}.bad{fill:#ff7b72}.okbg{fill:#12261e}.badbg{fill:#3c1618}
+.track{fill:#21262d}.okfill{fill:#3fb950}.badfill{fill:#f85149}
+</style>
+<rect width="820" height="692" rx="12" fill="#0d1117"/>
+<rect x=".5" y=".5" width="819" height="691" rx="11.5" fill="none" stroke="#30363d"/>
+<text x="28" y="32" class="cap">onebar weighing the same site built without the skill</text>
+<text x="28" y="60" class="dim">onebar · budget 100.0 kB per page · 10 requests · text as gzip</text>
+<rect x="28" y="91" width="52" height="22" rx="5" class="badbg"/>
+<text x="54" y="107" class="bad pill" text-anchor="middle">OVER</text>
+<text x="92" y="107" class="txt">/gallery.html</text>
+<text x="372" y="107" class="txt b" text-anchor="end">179.9 kB</text>
+<rect x="392" y="96" width="230" height="12" rx="6" class="track"/>
+<rect x="392" y="96" width="230.0" height="12" rx="6" class="badfill"/>
+<path d="M626 95l9 7-9 7z" class="badfill"/>
+<text x="640" y="107" class="dim">10 req</text>
+<text x="168" y="128" class="dim" text-anchor="end">56.5 kB</text>
+<text x="182" y="128" class="dim">/fonts/fraunces-var.woff2</text>
+<text x="168" y="150" class="dim" text-anchor="end">41.3 kB</text>
+<text x="182" y="150" class="dim">/fonts/fraunces-italic-var.woff2</text>
+<text x="168" y="172" class="dim" text-anchor="end">19.5 kB</text>
+<text x="182" y="172" class="dim">/fonts/figtree-var.woff2</text>
+<text x="168" y="194" class="dim" text-anchor="end">19.0 kB</text>
+<text x="182" y="194" class="dim">/images/g02-bread-shelves-480.avif</text>
+<text x="92" y="216" class="bad">x 179.9 kB is 79.9 kB over the 100.0 kB budget</text>
+<rect x="28" y="231" width="52" height="22" rx="5" class="badbg"/>
+<text x="54" y="247" class="bad pill" text-anchor="middle">OVER</text>
+<text x="92" y="247" class="txt">/index.html</text>
+<text x="372" y="247" class="txt b" text-anchor="end">172.6 kB</text>
+<rect x="392" y="236" width="230" height="12" rx="6" class="track"/>
+<rect x="392" y="236" width="230.0" height="12" rx="6" class="badfill"/>
+<path d="M626 235l9 7-9 7z" class="badfill"/>
+<text x="640" y="247" class="dim">8 req</text>
+<text x="168" y="268" class="dim" text-anchor="end">56.5 kB</text>
+<text x="182" y="268" class="dim">/fonts/fraunces-var.woff2</text>
+<text x="168" y="290" class="dim" text-anchor="end">41.3 kB</text>
+<text x="182" y="290" class="dim">/fonts/fraunces-italic-var.woff2</text>
+<text x="168" y="312" class="dim" text-anchor="end">34.8 kB</text>
+<text x="182" y="312" class="dim">/images/hero-tall-800.avif</text>
+<text x="168" y="334" class="dim" text-anchor="end">19.5 kB</text>
+<text x="182" y="334" class="dim">/fonts/figtree-var.woff2</text>
+<text x="92" y="356" class="bad">x 172.6 kB is 72.6 kB over the 100.0 kB budget</text>
+<rect x="28" y="371" width="52" height="22" rx="5" class="badbg"/>
+<text x="54" y="387" class="bad pill" text-anchor="middle">OVER</text>
+<text x="92" y="387" class="txt">/menu.html</text>
+<text x="372" y="387" class="txt b" text-anchor="end">138.0 kB</text>
+<rect x="392" y="376" width="230" height="12" rx="6" class="track"/>
+<rect x="392" y="376" width="230.0" height="12" rx="6" class="badfill"/>
+<path d="M626 375l9 7-9 7z" class="badfill"/>
+<text x="640" y="387" class="dim">7 req</text>
+<text x="168" y="408" class="dim" text-anchor="end">56.5 kB</text>
+<text x="182" y="408" class="dim">/fonts/fraunces-var.woff2</text>
+<text x="168" y="430" class="dim" text-anchor="end">41.3 kB</text>
+<text x="182" y="430" class="dim">/fonts/fraunces-italic-var.woff2</text>
+<text x="168" y="452" class="dim" text-anchor="end">19.5 kB</text>
+<text x="182" y="452" class="dim">/fonts/figtree-var.woff2</text>
+<text x="168" y="474" class="dim" text-anchor="end">7.0 kB</text>
+<text x="182" y="474" class="dim">/css/style.css</text>
+<text x="92" y="496" class="bad">x 138.0 kB is 38.0 kB over the 100.0 kB budget</text>
+<rect x="28" y="511" width="52" height="22" rx="5" class="badbg"/>
+<text x="54" y="527" class="bad pill" text-anchor="middle">OVER</text>
+<text x="92" y="527" class="txt">/visit.html</text>
+<text x="372" y="527" class="txt b" text-anchor="end">139.7 kB</text>
+<rect x="392" y="516" width="230" height="12" rx="6" class="track"/>
+<rect x="392" y="516" width="230.0" height="12" rx="6" class="badfill"/>
+<path d="M626 515l9 7-9 7z" class="badfill"/>
+<text x="640" y="527" class="dim">7 req</text>
+<text x="168" y="548" class="dim" text-anchor="end">56.5 kB</text>
+<text x="182" y="548" class="dim">/fonts/fraunces-var.woff2</text>
+<text x="168" y="570" class="dim" text-anchor="end">41.3 kB</text>
+<text x="182" y="570" class="dim">/fonts/fraunces-italic-var.woff2</text>
+<text x="168" y="592" class="dim" text-anchor="end">19.5 kB</text>
+<text x="182" y="592" class="dim">/fonts/figtree-var.woff2</text>
+<text x="168" y="614" class="dim" text-anchor="end">7.0 kB</text>
+<text x="182" y="614" class="dim">/css/style.css</text>
+<text x="92" y="636" class="bad">x 139.7 kB is 39.7 kB over the 100.0 kB budget</text>
+<text x="28" y="668" class="bad b">4 of 4 pages over budget</text>
+</svg>

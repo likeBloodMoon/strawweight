@@ -208,6 +208,23 @@ touching its window, which was possible for the rows that show them. The
 media class's kept limit has no reading behind it yet.
 [How the classes were set](skills/onemeg/references/classes.md).
 
+## With and without the skill
+
+One brief for a small café website went to two agents. One used onebar, the
+other was told nothing about weight. Measured in a real browser on a phone
+screen:
+
+| Page | With onebar | Without |
+|---|---:|---:|
+| Home | 80.9 kB | 269.3 kB |
+| Menu | 21.5 kB | 185.1 kB |
+| Gallery | 82.5 kB | 282.7 kB |
+| Visit | 22.2 kB | 134.6 kB |
+
+The two sites look alike and took about the same time to build. It is one
+run of each, so an example and not a statistic.
+[Pictures, both scorecards, the brief and the caveats](comparisons/onebar-cafe/README.md).
+
 ## Install
 
 **Claude Code**
@@ -342,7 +359,7 @@ The name was chosen before the weight classes were. It fits better now.
 
 Version 0.1.
 
-- onebar: 37 tests, covering folder mode, live-URL mode and the command
+- onebar: 38 tests, covering folder mode, live-URL mode and the command
   line.
 - onemeg scale: 57 tests on Linux and 42 on Windows, where a stand-in
   window that stalls or spins on purpose proves the freeze and idle CPU
