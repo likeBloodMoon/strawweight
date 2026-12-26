@@ -10,6 +10,7 @@ pub struct Launched {
     pub child: Child,
     pub group: u32,
     pub startup: Option<Duration>,
+    pub startup_gave_up: bool,
 }
 
 fn no() -> io::Error {

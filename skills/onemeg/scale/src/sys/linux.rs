@@ -21,6 +21,7 @@ pub struct Launched {
     pub child: Child,
     pub group: u32,
     pub startup: Option<Duration>,
+    pub startup_gave_up: bool,
 }
 
 /// Start the app in a process group of its own so its whole family can be found later.
@@ -33,7 +34,7 @@ pub fn launch(app: &Path, args: &[String]) -> io::Result<Launched> {
         .process_group(0)
         .spawn()?;
     let group = child.id();
-    Ok(Launched { child, group, startup: None })
+    Ok(Launched { child, group, startup: None, startup_gave_up: false })
 }
 
 struct StatLine {

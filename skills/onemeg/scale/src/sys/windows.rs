@@ -190,17 +190,23 @@ pub struct Launched {
     pub child: Child,
     pub group: u32,
     pub startup: Option<Duration>,
+    /// True when the window was still not ready for input when the wait was given up.
+    pub startup_gave_up: bool,
 }
+
+const WAIT_TIMEOUT: u32 = 0x102;
 
 /// Start the app and time how long it takes until its window is waiting for input.
 pub fn launch(app: &Path, args: &[String]) -> io::Result<Launched> {
     let started = Instant::now();
     let child = Command::new(app).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
-    // Returns 0 once a windowed app is idle; anything else means no window (a console
-    // program), a timeout or an error, and then there is no startup time to report.
+    // Returns 0 once a windowed app is waiting for input. A timeout means it has a window
+    // that is still not ready, which is a slow start and is reported as one. Anything
+    // else means there is no window to wait for (a console program), and then there is
+    // no startup time.
     let waited = unsafe { WaitForInputIdle(child.as_raw_handle().cast(), 15_000) };
-    let startup = if waited == 0 { Some(started.elapsed()) } else { None };
-    Ok(Launched { child, group: 0, startup })
+    let startup = if waited == 0 || waited == WAIT_TIMEOUT { Some(started.elapsed()) } else { None };
+    Ok(Launched { child, group: 0, startup, startup_gave_up: waited == WAIT_TIMEOUT })
 }
 
 pub fn terminate(pid: u32) {

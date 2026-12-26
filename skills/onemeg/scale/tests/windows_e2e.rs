@@ -144,3 +144,24 @@ fn an_idle_window_reads_as_idle_and_a_spinning_one_as_about_a_core() {
     assert_eq!(over.len(), 1, "{text}");
     assert!(over[0].contains("\"idle CPU\""), "{text}");
 }
+
+#[test]
+fn a_slow_first_start_is_tried_again_and_the_fastest_start_counts() {
+    let marker = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("slowfirst-marker");
+    let _ = std::fs::remove_file(&marker);
+    let marker = marker.to_string_lossy().into_owned();
+    let out = scale(&["weigh", &stall(), "--settle", "1", "--max-cpu", "100", "--settle-max", "1", "--sample", "1", "--max-file", "64mb", "--json", "--", "0", "slowfirst", &marker]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(field(&text, "startupMs") < 300.0, "{text}");
+    assert!(text.contains("started 2 times"), "{text}");
+
+    // A program that is slow every time is still over: here the limit is one no start can meet.
+    let out = scale(&["weigh", &stall(), "--settle", "1", "--max-cpu", "100", "--settle-max", "1", "--sample", "1", "--max-file", "64mb", "--max-startup", "0", "--json", "--", "0"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{text}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(text.contains("started 3 times"), "{text}");
+    let over: Vec<&str> = text.lines().filter(|l| l.contains("\"pass\": false") && l.contains("metric")).collect();
+    assert_eq!(over.len(), 1, "{text}");
+    assert!(over[0].contains("\"startup\""), "{text}");
+}

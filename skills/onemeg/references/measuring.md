@@ -98,9 +98,15 @@ when its program gets back to its message loop, so the wait is how long the
 window was stuck. Console programs have no window and no freeze reading.
 
 **startup** (Windows). Time from starting the process until its window is
-waiting for input. Not available for console programs. The first start
-after a build or a download is slower than later ones, because the file is
-read from disk.
+waiting for input. Not available for console programs. A window that is
+still not ready after 15 s is reported as that slow, and the scorecard says
+so.
+
+The first start of a program that was just built or downloaded is slower
+than the rest, because the system reads and checks the new file. That is
+not the program's doing, so a start that is over the limit is tried again,
+twice at most, and the fastest start counts. The scorecard says when this
+happened and gives both times.
 
 Also shown, not judged: memory in RAM including shared libraries, memory
 after the task, and on Windows the committed memory (what the system has
