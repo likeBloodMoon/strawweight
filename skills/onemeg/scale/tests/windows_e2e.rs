@@ -130,11 +130,11 @@ fn an_idle_window_reads_as_idle_and_a_spinning_one_as_about_a_core() {
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
     assert!(field(&text, "idleCpuPercent") < 0.2, "{text}");
-    assert!(text.contains("\"cpuSource\": \"processor cycle counts\""), "{text}");
+    assert!(text.contains("\"cpuSource\": \"processor cycles"), "{text}");
     assert!(field(&text, "freezeMs") < 300.0, "an app is listened to for freezes even without a task: {text}");
 
-    // One thread running flat out is one core: this checks that cycles are turned into
-    // time at the right rate.
+    // One thread running flat out is one core: this checks that the app's cycles are set
+    // against the right number of cycles for a core.
     let out = scale(&["weigh", &stall(), "--settle", "1", "--settle-max", "1", "--sample", "3", "--max-file", "64mb", "--json", "--", "0", "spin"]);
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(1), "{text}{}", String::from_utf8_lossy(&out.stderr));

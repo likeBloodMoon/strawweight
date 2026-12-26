@@ -79,9 +79,13 @@ on first use and holds on to, which is why every class allows a little.
 share of one core over that time. Nothing touches the app while this is
 read.
 
-- Windows: from the processor's cycle counter, which the system keeps
-  exactly for every process. The usual CPU-time figures move in steps of
-  about 16 ms and count a program that wakes briefly only by luck.
+- Windows: from processor cycles, which the system counts exactly for every
+  process. The app's cycles are divided by the cycles one core had in the
+  same stretch, counting idle ones, so nothing is converted into seconds
+  and a processor that changes speed does not bend the result. The usual
+  CPU-time figures move in steps of about 16 ms and count a program that
+  wakes briefly only by luck; the scale falls back to them if the cycle
+  counts are not there.
 - Linux: from `/proc/<pid>/stat`, in steps of 10 ms. Over a 5 s sample the
   reading moves in steps of 0.2 %.
 

@@ -64,45 +64,15 @@ extern "system" {
     fn TerminateProcess(process: *mut c_void, exit_code: u32) -> i32;
     fn CloseHandle(handle: *mut c_void) -> i32;
     fn GetLastError() -> u32;
-    fn GetCurrentThread() -> *mut c_void;
-    fn QueryThreadCycleTime(thread: *mut c_void, cycles: *mut u64) -> i32;
+    fn GetActiveProcessorCount(group: u16) -> u32;
 }
 
-/// How many CPU cycles one second of running is worth on this machine, or None when
-/// that cannot be found out.
-///
-/// Windows keeps two records of CPU use. The usual one charges whoever is running when
-/// the clock ticks, about every 16 ms, so over a few seconds it moves in steps of a
-/// third of a percent and a program that wakes briefly is counted by luck. The other
-/// counts the processor's cycles exactly, every time a thread is switched in and out.
-/// The scale uses the exact one, and needs this figure to turn cycles into time.
-fn cycles_per_second() -> Option<f64> {
-    static RATE: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
-    *RATE.get_or_init(|| {
-        let now = || {
-            let mut cycles = 0u64;
-            (unsafe { QueryThreadCycleTime(GetCurrentThread(), &mut cycles) } != 0).then_some(cycles)
-        };
-        // Run flat out for a moment and see how many cycles that was. Being interrupted
-        // can only lose cycles, never add them, so the best of a few tries is the rate.
-        let mut best = 0f64;
-        for _ in 0..5 {
-            let before = now()?;
-            let started = Instant::now();
-            while started.elapsed() < Duration::from_millis(10) {
-                std::hint::spin_loop();
-            }
-            let seconds = started.elapsed().as_secs_f64();
-            best = best.max(now()?.saturating_sub(before) as f64 / seconds);
-        }
-        // Anything under 100 MHz is not a real processor speed.
-        (best > 1e8).then_some(best)
-    })
-}
+/// Whether the last look at the process table could count CPU use in processor cycles.
+static COUNTS_CYCLES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn cpu_source() -> &'static str {
-    if cycles_per_second().is_some() {
-        "processor cycle counts"
+    if COUNTS_CYCLES.load(std::sync::atomic::Ordering::Relaxed) {
+        "processor cycles, as a share of the cycles one core had"
     } else {
         "clock ticks of about 16 ms"
     }
@@ -140,10 +110,17 @@ fn table() -> io::Result<Vec<Row>> {
         }
         break;
     }
-    let rate = cycles_per_second();
     let base = buf.as_ptr().cast::<u8>();
     let limit = buf.len() * 8;
     let mut rows = Vec::new();
+    // Windows counts CPU use two ways. The usual one charges whoever is running when
+    // the clock ticks, about every 16 ms, so a program that wakes briefly is counted by
+    // luck. The other counts processor cycles exactly at every switch. Cycles are not
+    // time, and how many fit in a second can change with the processor's speed, so they
+    // are never turned into time here: the app's cycles are compared with the cycles
+    // every process and the idle process used over the same stretch.
+    let mut all_cycles = 0f64;
+    let mut idle_cycles = 0u64;
     let mut offset = 0usize;
     loop {
         if offset + std::mem::size_of::<ProcessInfo>() > limit {
@@ -164,16 +141,30 @@ fn table() -> io::Result<Vec<Row>> {
                 peak: info.peak_working_set_size as u64,
                 committed: Some(commit),
                 exact: private_ws > 0,
-                cpu: match rate {
-                    Some(rate) => Duration::from_secs_f64(info.cycle_time as f64 / rate),
-                    None => Duration::from_nanos(ticks * 100),
-                },
+                cpu: Duration::from_nanos(ticks * 100),
+                cycles: Some(info.cycle_time as f64),
+                core_cycles: None,
             },
         });
+        all_cycles += info.cycle_time as f64;
+        if info.unique_process_id == 0 {
+            idle_cycles = info.cycle_time;
+        }
         if info.next_entry_offset == 0 {
             break;
         }
         offset += info.next_entry_offset as usize;
+    }
+    // Without the idle process's cycles there is nothing to compare against, and the
+    // reading falls back to clock ticks.
+    let cores = unsafe { GetActiveProcessorCount(0xFFFF) }.max(1) as f64;
+    let core_cycles = (idle_cycles > 0).then_some(all_cycles / cores);
+    COUNTS_CYCLES.store(core_cycles.is_some(), std::sync::atomic::Ordering::Relaxed);
+    for row in &mut rows {
+        row.stat.core_cycles = core_cycles;
+        if core_cycles.is_none() {
+            row.stat.cycles = None;
+        }
     }
     // If this program cannot find itself, the table was not read the way it is laid out,
     // and every number in it would be wrong.

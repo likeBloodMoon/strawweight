@@ -213,6 +213,9 @@ impl Run<'_> {
         let mut first: BTreeMap<u32, Duration> = BTreeMap::new();
         let mut last: BTreeMap<u32, Duration> = BTreeMap::new();
         let (mut first_at, mut last_at) = (None, Instant::now());
+        let mut first_cycles: BTreeMap<u32, f64> = BTreeMap::new();
+        let mut last_cycles: BTreeMap<u32, f64> = BTreeMap::new();
+        let (mut core_first, mut core_last) = (None, None);
         let mut final_stats = Vec::new();
         loop {
             let stats = self.look()?;
@@ -225,6 +228,14 @@ impl Run<'_> {
                 for (pid, s) in &stats {
                     first.entry(*pid).or_insert(s.cpu);
                     last.insert(*pid, s.cpu);
+                    if let Some(cycles) = s.cycles {
+                        first_cycles.entry(*pid).or_insert(cycles);
+                        last_cycles.insert(*pid, cycles);
+                    }
+                }
+                if let Some(core) = stats.first().and_then(|(_, s)| s.core_cycles) {
+                    core_first.get_or_insert(core);
+                    core_last = Some(core);
                 }
                 final_stats = stats;
             }
@@ -242,6 +253,15 @@ impl Run<'_> {
             if wall > 0.0 {
                 let used: f64 = last.iter().map(|(pid, end)| end.saturating_sub(first[pid]).as_secs_f64()).sum();
                 cpu_percent = Some(used / wall * 100.0);
+            }
+        }
+        // Where the system counts processor cycles, use them: the app's cycles over the
+        // cycles one core had in the same stretch. Both are the same kind of count, so the
+        // processor changing speed in between does not bend the result.
+        if let (Some(a), Some(b)) = (core_first, core_last) {
+            if b > a && last_cycles.len() == last.len() {
+                let used: f64 = last_cycles.iter().map(|(pid, end)| (end - first_cycles[pid]).max(0.0)).sum();
+                cpu_percent = Some(used / (b - a) * 100.0);
             }
         }
         Ok(Reading { private: median(privates), resident: median(residents), cpu_percent, last: final_stats })

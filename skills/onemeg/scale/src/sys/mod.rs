@@ -43,8 +43,14 @@ pub struct Stat {
     pub committed: Option<u64>,
     /// False when `private` had to fall back to a looser number.
     pub exact: bool,
-    /// CPU time used since the process started.
+    /// CPU time used since the process started, as the system's clock counts it.
     pub cpu: Duration,
+    /// Processor cycles the process has used, where the system counts them.
+    pub cycles: Option<f64>,
+    /// Processor cycles one core has had to give in the same time, running or idle.
+    /// A share of a core is cycles used over cycles available: the two are counted the
+    /// same way over the same stretch, so nothing has to be turned into seconds.
+    pub core_cycles: Option<f64>,
 }
 
 /// Times how long the app's windows take to answer. It asks each window a question that
