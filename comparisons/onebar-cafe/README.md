@@ -32,7 +32,7 @@ Other differences:
 | | With the skill | Without |
 |---|---:|---:|
 | The folder to upload | 2.1 MB, 67 files | 12 MB, 138 files |
-| The largest picture a visitor can open | 92 kB | 365 kB |
+| The largest picture a visitor can open | 92 kB | 220 kB (365 kB in a browser without AVIF) |
 | Requests to other hosts | 0 | 0 |
 
 ## Where the weight went
@@ -50,8 +50,8 @@ The home page on a phone, by kind:
 Fonts are most of it. Both sites use the same heading typeface. The site
 built without the skill ships it as two variable files plus a third for body
 text, 117 kB on every page. The site built with the skill ships one file
-cut down to the letters the headings use, 12 kB, and sets body text in the
-fonts the visitor already has.
+with a single weight of it, 12 kB, and sets body text in the fonts the
+visitor already has.
 
 The agent without the skill was not careless. It used a modern picture
 format, several sizes of every picture, and cut its fonts down too. Nothing
