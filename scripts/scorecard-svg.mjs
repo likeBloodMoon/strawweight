@@ -64,6 +64,14 @@ if (data.tool === 'onebar') {
   if (m.afterTaskBytes != null) facts.push(`${mib(m.afterTaskBytes)} after the task`);
   if (m.committedBytes != null) facts.push(`committed ${mib(m.committedBytes)}`);
   if (m.privateBytes != null && m.keptBytes == null) facts.unshift('weighed at rest only, no task was given');
+  // The startup row shows a warm start. When the scale had to start the app again, the
+  // first start goes on the card too, so the row is not read as the whole story.
+  const again = (data.notes || []).map((n) => /the first start took (\d+) ms/.exec(n)).find(Boolean);
+  if (again) facts.push(`first start ${again[1]} ms`);
+  for (const k of data.notChecked || []) {
+    if (k.metric === 'kept' && m.keptBytes == null && m.privateBytes != null) continue; // said above
+    facts.push(`${k.metric} not checked`);
+  }
   // Wrap the facts so the line never runs off the card.
   const wrapped = [];
   for (const f of facts) {

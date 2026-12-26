@@ -110,10 +110,11 @@ still not ready after 15 s is reported as that slow, and the scorecard says
 so.
 
 The first start of a program that was just built or downloaded is slower
-than the rest, because the system reads and checks the new file. That is
-not the program's doing, so a start that is over the limit is tried again,
-twice at most, and the fastest start counts. The scorecard says when this
-happened and gives both times.
+than the rest, because the system reads and checks the new file. A build
+machine starts every program for the first time, so a start that is over
+the limit is tried again, twice at most, and the fastest start counts. The
+scorecard says when this happened and gives both times. The limit is
+therefore held against a warm start.
 
 Also shown, not judged: memory in RAM including shared libraries, memory
 after the task, and on Windows the committed memory (what the system has
@@ -157,6 +158,10 @@ unchecked, and the scorecard says so on every run.
   an app look lighter than it is. Weigh it visible and untouched.
 - **Display.** A windowed app needs a desktop session to start. On a
   machine without one, `--file-only` still weighs the file.
+- **Cold starts.** The first start after a restart or an install is slower
+  than the one the limit is held against, and more so the more there is to
+  read from disk. When the scale had to start an app again, the first time
+  is in the note; otherwise it was not seen.
 - **Freeze and startup on Linux.** The scale can't time a window there yet.
   Both are listed as not checked.
 - **A window that answers but ignores you.** The freeze reading times how

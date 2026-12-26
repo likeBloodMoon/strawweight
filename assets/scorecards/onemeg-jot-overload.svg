@@ -20,16 +20,16 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <rect x="28" y="121" width="52" height="22" rx="5" class="okbg"/>
 <text x="54" y="137" class="ok pill" text-anchor="middle">PASS</text>
 <text x="92" y="137" class="txt">memory</text>
-<text x="372" y="137" class="txt b" text-anchor="end">1.20 MB</text>
+<text x="372" y="137" class="txt b" text-anchor="end">1.21 MB</text>
 <rect x="392" y="126" width="230" height="12" rx="6" class="track"/>
-<rect x="392" y="126" width="27.6" height="12" rx="6" class="okfill"/>
+<rect x="392" y="126" width="27.9" height="12" rx="6" class="okfill"/>
 <text x="640" y="137" class="dim">of 10.00 MB</text>
 <rect x="28" y="151" width="52" height="22" rx="5" class="okbg"/>
 <text x="54" y="167" class="ok pill" text-anchor="middle">PASS</text>
 <text x="92" y="167" class="txt">peak</text>
-<text x="372" y="167" class="txt b" text-anchor="end">5.29 MB</text>
+<text x="372" y="167" class="txt b" text-anchor="end">5.30 MB</text>
 <rect x="392" y="156" width="230" height="12" rx="6" class="track"/>
-<rect x="392" y="156" width="60.9" height="12" rx="6" class="okfill"/>
+<rect x="392" y="156" width="61.0" height="12" rx="6" class="okfill"/>
 <text x="640" y="167" class="dim">of 20.00 MB</text>
 <rect x="28" y="181" width="52" height="22" rx="5" class="badbg"/>
 <text x="54" y="197" class="bad pill" text-anchor="middle">OVER</text>
@@ -56,11 +56,11 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <rect x="28" y="271" width="52" height="22" rx="5" class="okbg"/>
 <text x="54" y="287" class="ok pill" text-anchor="middle">PASS</text>
 <text x="92" y="287" class="txt">startup</text>
-<text x="372" y="287" class="txt b" text-anchor="end">84 ms</text>
+<text x="372" y="287" class="txt b" text-anchor="end">49 ms</text>
 <rect x="392" y="276" width="230" height="12" rx="6" class="track"/>
-<rect x="392" y="276" width="64.4" height="12" rx="6" class="okfill"/>
+<rect x="392" y="276" width="37.6" height="12" rx="6" class="okfill"/>
 <text x="640" y="287" class="dim">of 300 ms</text>
-<text x="92" y="316" class="dim">1 process · 13.14 MB in RAM counting shared libraries</text>
-<text x="92" y="338" class="dim">5.25 MB after the task · committed 5.83 MB</text>
+<text x="92" y="316" class="dim">1 process · 13.15 MB in RAM counting shared libraries</text>
+<text x="92" y="338" class="dim">5.26 MB after the task · committed 5.82 MB</text>
 <text x="28" y="370" class="bad b">over budget: kept, freeze</text>
 </svg>

@@ -485,7 +485,7 @@ fn measure_running(a: &Args, timing: &args::Timing, max_startup_ms: u64, m: &mut
             }
             if let (true, Some(first), Some(fastest)) = (starts > 1, first, fastest) {
                 notes.push(format!(
-                    "started {starts} times: the first start took {} ms and the fastest {} ms. A program's first start after it is built includes the system reading and checking the new file",
+                    "started {starts} times: the first start took {} ms and the fastest {} ms. The first start of a new program file is slower, because the system reads and checks it",
                     first.as_millis(),
                     fastest.as_millis()
                 ));
