@@ -1,10 +1,10 @@
 //! The scorecard, as text and as JSON.
 
-use crate::budget::{format_size, Budget, Measurement, Verdict, CLASSES, DEFAULT_CLASS, DEFAULT_MAX_CPU, DEFAULT_MAX_FREEZE_MS};
+use crate::budget::{format_size, Budget, Measurement, Skipped, Verdict, CLASSES, DEFAULT_CLASS, DEFAULT_MAX_CPU, DEFAULT_MAX_FREEZE_MS};
 
 const CELLS: usize = 20;
 
-pub fn text(m: &Measurement, verdicts: &[Verdict], b: &Budget, notes: &[String], color: bool) -> String {
+pub fn text(verdicts: &[Verdict], skipped: &[Skipped], m: &Measurement, b: &Budget, notes: &[String], color: bool) -> String {
     let paint = |code: &str, s: &str| if color { format!("\x1b[{code}m{s}\x1b[0m") } else { s.to_string() };
     let mut out = String::new();
     let head = format!("· {} class", b.class);
@@ -16,8 +16,16 @@ pub fn text(m: &Measurement, verdicts: &[Verdict], b: &Budget, notes: &[String],
         let (word, code) = if v.pass { ("PASS", "32") } else { ("OVER", "31") };
         out.push_str(&format!("  {}  {:<9} {:>9}  {}  of {}\n", paint(code, word), v.metric, v.value, paint(code, &bar), v.limit));
     }
-    if m.private.is_some() && m.kept.is_none() {
-        out.push_str(&format!("\n        {}\n", paint("2", "weighed at rest only. Give it a --task to weigh it at work too")));
+    // One line for each reason, so a pass is never read as covering what was not looked at.
+    let mut reasons: Vec<&str> = Vec::new();
+    for k in skipped {
+        if !reasons.contains(&k.why.as_str()) {
+            reasons.push(&k.why);
+        }
+    }
+    for (i, why) in reasons.iter().enumerate() {
+        let names: Vec<&str> = skipped.iter().filter(|k| k.why == *why).map(|k| k.metric).collect();
+        out.push_str(&format!("{}  {}  {}\n", if i == 0 { "\n" } else { "" }, paint("2", "----"), paint("2", &format!("not checked: {} ({why})", names.join(", ")))));
     }
     let mut facts = Vec::new();
     if m.process_count > 0 {
@@ -66,13 +74,18 @@ fn opt<T: std::fmt::Display>(v: Option<T>) -> String {
     v.map(|x| x.to_string()).unwrap_or_else(|| "null".into())
 }
 
-pub fn json(m: &Measurement, verdicts: &[Verdict], b: &Budget, notes: &[String], memory_source: &str, cpu_source: &str) -> String {
+pub fn json(m: &Measurement, verdicts: &[Verdict], skipped: &[Skipped], b: &Budget, notes: &[String], memory_source: &str, cpu_source: &str) -> String {
     let pass = verdicts.iter().all(|v| v.pass);
     let vs: Vec<String> = verdicts
         .iter()
         .map(|v| format!("    {{ \"metric\": \"{}\", \"value\": \"{}\", \"limit\": \"{}\", \"pass\": {} }}", esc(v.metric), esc(&v.value), esc(&v.limit), v.pass))
         .collect();
     let ns: Vec<String> = notes.iter().map(|n| format!("\"{}\"", esc(n))).collect();
+    let ks: Vec<String> = skipped
+        .iter()
+        .map(|k| format!("    {{ \"metric\": \"{}\", \"limit\": \"{}\", \"why\": \"{}\" }}", esc(k.metric), esc(&k.limit), esc(&k.why)))
+        .collect();
+    let not_checked = if ks.is_empty() { "[]".to_string() } else { format!("[\n{}\n  ]", ks.join(",\n")) };
     let budget = format!(
         "{{ \"class\": \"{}\", \"maxFile\": {}, \"maxMemory\": {}, \"maxPeak\": {}, \"maxKept\": {}, \"maxCpu\": {}, \"maxFreeze\": {}, \"maxStartup\": {} }}",
         esc(b.class), b.max_file, b.max_memory, b.max_peak, b.max_kept, b.max_cpu, b.max_freeze_ms, b.max_startup_ms
@@ -94,7 +107,7 @@ pub fn json(m: &Measurement, verdicts: &[Verdict], b: &Budget, notes: &[String],
         opt(m.freeze_ms),
     );
     format!(
-        "{{\n  \"tool\": \"onemeg\",\n  \"version\": \"{}\",\n  \"pass\": {},\n  \"budget\": {},\n  \"measured\": {},\n  \"memorySource\": \"{}\",\n  \"cpuSource\": \"{}\",\n  \"verdicts\": [\n{}\n  ],\n  \"notes\": [{}]\n}}",
+        "{{\n  \"tool\": \"onemeg\",\n  \"version\": \"{}\",\n  \"pass\": {},\n  \"budget\": {},\n  \"measured\": {},\n  \"memorySource\": \"{}\",\n  \"cpuSource\": \"{}\",\n  \"verdicts\": [\n{}\n  ],\n  \"notChecked\": {},\n  \"notes\": [{}]\n}}",
         env!("CARGO_PKG_VERSION"),
         pass,
         budget,
@@ -102,6 +115,7 @@ pub fn json(m: &Measurement, verdicts: &[Verdict], b: &Budget, notes: &[String],
         esc(memory_source),
         esc(cpu_source),
         vs.join(",\n"),
+        not_checked,
         ns.join(", "),
     )
 }
@@ -141,7 +155,11 @@ mod tests {
     #[test]
     fn text_names_what_is_over() {
         let (m, b) = sample();
-        let t = text(&m, &judge(&m, &b), &b, &["something to know".into()], false);
+        let skipped = [
+            Skipped { metric: "kept", limit: "1.00 MB".into(), why: "no --task was given, so the app was weighed at rest only".into() },
+            Skipped { metric: "freeze", limit: "100 ms".into(), why: "the app showed no window".into() },
+        ];
+        let t = text(&judge(&m, &b), &skipped, &m, &b, &["something to know".into()], false);
         assert!(t.contains("PASS  file"), "{t}");
         assert!(t.contains("OVER  memory"), "{t}");
         assert!(t.contains("2 processes"), "{t}");
@@ -150,7 +168,21 @@ mod tests {
         assert!(t.ends_with("over budget: memory"), "{t}");
         assert!(!t.contains('\x1b'), "no colour codes unless asked");
         assert!(t.starts_with("onemeg · utility class"), "{t}");
-        assert!(t.contains("weighed at rest only"), "{t}");
+        assert!(t.contains("----  not checked: kept (no --task was given, so the app was weighed at rest only)"), "{t}");
+        assert!(t.contains("----  not checked: freeze (the app showed no window)"), "{t}");
+    }
+
+    #[test]
+    fn limits_skipped_for_one_reason_share_a_line() {
+        let (m, b) = sample();
+        let why = "timing a window is not built for this system yet";
+        let skipped = [Skipped { metric: "freeze", limit: "100 ms".into(), why: why.into() }, Skipped { metric: "startup", limit: "300 ms".into(), why: why.into() }];
+        let t = text(&judge(&m, &b), &skipped, &m, &b, &[], false);
+        assert_eq!(t.matches("not checked").count(), 1, "{t}");
+        assert!(t.contains("not checked: freeze, startup (timing a window"), "{t}");
+        let j = json(&m, &judge(&m, &b), &skipped, &b, &[], "source", "ticks");
+        assert!(j.contains("{ \"metric\": \"startup\", \"limit\": \"300 ms\", \"why\": \"timing a window is not built for this system yet\" }"), "{j}");
+        assert_eq!(j.matches('[').count(), j.matches(']').count());
     }
 
     #[test]
@@ -161,12 +193,12 @@ mod tests {
         m.after = Some(5 * MB);
         m.kept = Some(3 * MB);
         m.freeze_ms = Some(40);
-        let t = text(&m, &judge(&m, &b), &b, &[], false);
+        let t = text(&judge(&m, &b), &[], &m, &b, &[], false);
         assert!(t.contains("PASS  peak"), "{t}");
         assert!(t.contains("OVER  kept"), "{t}");
         assert!(t.contains("PASS  freeze"), "{t}");
         assert!(t.contains("5.00 MB after the task"), "{t}");
-        assert!(!t.contains("at rest only"), "{t}");
+        assert!(!t.contains("not checked"), "{t}");
         assert!(t.ends_with("over budget: kept"), "{t}");
     }
 
@@ -183,19 +215,20 @@ mod tests {
     fn text_says_under_budget_when_all_pass() {
         let (mut m, b) = sample();
         m.private = Some(2 * MB);
-        assert!(text(&m, &judge(&m, &b), &b, &[], false).ends_with("under budget"));
+        assert!(text(&judge(&m, &b), &[], &m, &b, &[], false).ends_with("under budget"));
     }
 
     #[test]
     fn json_has_the_numbers_and_stays_valid_with_quotes() {
         let (m, b) = sample();
-        let j = json(&m, &judge(&m, &b), &b, &["a \"quoted\" note".into()], "source", "ticks");
+        let j = json(&m, &judge(&m, &b), &[], &b, &["a \"quoted\" note".into()], "source", "ticks");
         assert!(j.contains("\"pass\": false"));
         assert!(j.contains("\"privateBytes\": 12582912"));
         assert!(j.contains("\"committedBytes\": null"));
         assert!(j.contains("\"class\": \"utility\""), "{j}");
         assert!(j.contains("\"keptBytes\": null") && j.contains("\"freezeMs\": null"), "{j}");
         assert!(j.contains("a \\\"quoted\\\" note"));
+        assert!(j.contains("\"notChecked\": []"), "{j}");
         assert_eq!(j.matches('{').count(), j.matches('}').count());
     }
 }

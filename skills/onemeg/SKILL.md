@@ -117,6 +117,11 @@ to take the same numbers by hand on Windows and Linux.
   beside it (`--ship`). Not the debug binary.
 - **Quote the scorecard.** Never state a size, a memory number or a time
   you didn't measure.
+- **Not checked is not passed.** A line that says `not checked` names a
+  limit nothing was held against, with the reason. Pass it on in your
+  report. On Linux that is always freeze and startup.
+- **A task cleans up after itself.** If the scorecard says the task left a
+  process running, fix the task so it waits for what it starts.
 - **Small is not an excuse for broken.** Keyboard access, high-DPI scaling,
   undo and saving the user's work safely are not optional.
 
@@ -147,11 +152,18 @@ of its windows took to answer a message.
 Details and caveats in `references/measuring.md`. Read it before arguing
 with a number.
 
-## A worked example
+## Two worked examples
 
-`example-app/` in this skill's folder is Jot, a scratchpad that saves
-itself: native Windows controls, no dependencies, one source file. Its
-`onemeg.json` puts it in the utility class and names `task.ps1`, which
-pastes in a long note, lets Jot save it and deletes it again.
-`references/recipe-rust-win32.md` walks through how Jot is put together.
-Start from it when the human hasn't chosen a toolkit.
+Both are in this skill's folder: native Windows calls, no dependencies, one
+source file each, with the task that weighs them at work.
+
+- `example-app/` is **Jot**, a scratchpad that saves itself, in the utility
+  class. Its task pastes in a long note, lets Jot save it and deletes it.
+  `references/recipe-rust-win32.md` walks through how it is put together.
+  Start from it when the human hasn't chosen a toolkit.
+- `example-viewer/` is **Scroll**, a viewer for text files of any size, in
+  the document class. Its task opens a 1 GB log, reads it from end to end
+  and closes it. Read its source when the app has to handle something
+  larger than its memory budget: it shows a moving view onto a file, a
+  sparse index, work done in slices between messages, and a dialog loaded
+  on first use.

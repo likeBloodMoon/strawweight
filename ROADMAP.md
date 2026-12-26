@@ -8,18 +8,28 @@
   the longest freeze.
 - Weight classes (utility, document, media), set from lean classic programs
   weighed in CI.
+- Two example apps weighed at work in CI: Jot (utility class) and Scroll,
+  a viewer that opens a 1 GB file in a couple of megabytes (document class).
+- Idle CPU on Windows read from the processor's cycle counter.
+- Both scales say what they did not check: onemeg lists every limit nothing
+  was held against, onebar warns when a page's scripts load more at run
+  time.
 - CI on Linux and Windows.
 
 ## 0.2 — proof
 
 The claims need public numbers behind them.
 
+- **Browser mode for onebar.** Weigh a page with a real headless browser,
+  which sees what JavaScript loads at run time. Reading files can only warn
+  about that weight; this measures it. The biggest gap in what the scales
+  see today.
 - **More baselines.** Electron, a WebView2 shell and Windows Forms are
   weighed in CI now. Next: Tauri, Qt, Flutter, WPF and a self-contained
   .NET build, each as an empty window.
-- **A document-class example.** A viewer that opens a file far larger than
-  its memory budget, built with the techniques in the discipline chapter,
-  with its task and scorecard. Jot only shows the utility class.
+- **A media-class example.** A picture viewer that decodes at the size it
+  draws, with its task and scorecard. Jot covers the utility class and
+  Scroll the document class.
 - **More of the old guard at work.** Kept and freeze readings for more
   document programs and for the media class, which has none yet.
 - **With and without.** The same prompt given to an agent with and without
@@ -31,8 +41,8 @@ The claims need public numbers behind them.
 
 ## 0.3 — reach
 
-- **Browser mode for onebar.** Optionally weigh with a real headless
-  browser, which also sees what JavaScript loads at run time.
+- **Freeze and startup on Linux** for onemeg, so every class limit is
+  checked on both systems.
 - **GitHub Action.** `uses: likeBloodMoon/strawweight` to fail a pull request
   that puts a page or an app over budget, with the scorecard as a comment.
 - **Badge.** A README badge showing a site's heaviest page or an app's idle
@@ -44,8 +54,8 @@ The claims need public numbers behind them.
 
 - onebar: say where the weight could come off (an image that would be a
   third the size as AVIF, a font that could be subset).
-- onemeg: time freezes on Linux, and a ready-made task for apps that can
-  only be driven by keyboard and mouse.
+- onemeg: a ready-made task for apps that can only be driven by keyboard
+  and mouse.
 - A third skill on the same rule, if there is a budget worth enforcing:
   command-line tools (file size and startup time) is the likely one.
 

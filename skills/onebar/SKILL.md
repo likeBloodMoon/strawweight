@@ -57,6 +57,10 @@ These are the difference between a real budget and a number in a README.
   else's domain can't be weighed and cost an extra connection where
   connections are expensive. Host the file yourself or drop it.
 - **Quote the scorecard.** Never state a page weight you didn't measure.
+- **A `!` line is unweighed weight.** When the scorecard says scripts ask
+  for more while the page runs, the number is a lower bound. Say so, and
+  either put that content in the HTML or have the human check the page in
+  a browser's network panel. Don't report the page as weighed in full.
 - **The page works before JavaScript arrives.** Content and navigation are
   in the HTML.
 

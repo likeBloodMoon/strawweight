@@ -1,0 +1,16 @@
+[package]
+name = "scroll"
+version = "0.1.0"
+edition = "2021"
+description = "A viewer for text files of any size. The onemeg document-class example: native Windows calls, no dependencies."
+license = "MIT"
+publish = false
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

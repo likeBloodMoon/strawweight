@@ -42,6 +42,8 @@ struct StatLine {
     ppid: u32,
     group: u32,
     ticks: u64,
+    /// Clock ticks after boot at which the process started.
+    started: u64,
 }
 
 fn stat_line(pid: u32) -> Option<StatLine> {
@@ -54,6 +56,7 @@ fn stat_line(pid: u32) -> Option<StatLine> {
         ppid: f.get(1)?.parse().ok()?,
         group: f.get(2)?.parse().ok()?,
         ticks: f.get(11)?.parse::<u64>().ok()? + f.get(12)?.parse::<u64>().ok()?,
+        started: f.get(19).and_then(|v| v.parse().ok()).unwrap_or(0),
     })
 }
 
@@ -66,7 +69,7 @@ pub fn procs() -> io::Result<Vec<Proc>> {
         if line.state == 'Z' || line.state == 'X' {
             continue; // exited, waiting to be collected
         }
-        out.push(Proc { pid, ppid: line.ppid, group: line.group });
+        out.push(Proc { pid, ppid: line.ppid, group: line.group, started: line.started });
     }
     Ok(out)
 }
@@ -115,6 +118,9 @@ pub const MEMORY_SOURCE: &str = "private pages in RAM plus swap, from /proc/<pid
 
 /// Windows cannot be asked here, so freezes are not timed.
 pub const SEES_WINDOWS: bool = false;
+
+/// There is no window to wait for, so startup is not timed.
+pub const TIMES_STARTUP: bool = false;
 
 pub fn windows_of(_pids: &[u32]) -> Vec<usize> {
     Vec::new()

@@ -148,6 +148,23 @@ if (jotTask && jotTask.keptBytes != null) {
   fill('README.md', 'atwork', `Pasting in a 100 KB note, saving it and deleting it again takes Jot from ${size(jotTask.privateBytes)} to a peak of **${size(jotTask.peakPrivateBytes)}**. Afterwards it holds ${size(jotTask.keptBytes)} more than before, and its window never took longer than ${jotTask.freezeMs} ms to answer.${overText}`);
 }
 
+const scroll = maybe('scroll');
+if (scroll && scroll.keptBytes != null) {
+  fill('README.md', 'scroll', `Scroll, the other example, opens a 1 GB log of 10.7 million lines and never holds more than **${size(scroll.peakPrivateBytes)}**. While it counts those lines its window never takes longer than ${scroll.freezeMs} ms to answer.`);
+}
+
+const beforeDialog = maybe('scroll-dialog-before');
+const afterDialog = maybe('scroll-dialog-after');
+if (beforeDialog && afterDialog) {
+  fill('skills/onemeg/example-viewer/README.md', 'dialog', `  Measured in CI: with a 1 GB log open Scroll holds ${size(beforeDialog.privateBytes)}. Open the
+  system's file dialog once and close it again, and it holds ${size(afterDialog.privateBytes)}. The
+  dialog's own libraries stay behind, which is why they are not loaded
+  before they are asked for.`);
+}
+if (fs.existsSync(path.join(dir, 'scroll.png'))) {
+  fs.copyFileSync(path.join(dir, 'scroll.png'), path.join(root, 'assets', 'scroll.png'));
+}
+
 // ---- memory chart
 const W = 760, LEFT = 236, BAR = 400, ROW = 38, TOP = 58;
 const H = TOP + ROW * programs.length + 44;
@@ -180,6 +197,9 @@ const card = (json, out, caption) => execFileSync(process.execPath, [path.join(r
 card(path.join(dir, 'jot-scorecard.json'), 'onemeg-jot.svg', 'onemeg weighing Jot, the example app, at rest and at work');
 card(path.join(dir, 'electron-scorecard.json'), 'onemeg-electron.svg', 'onemeg weighing an empty Electron window');
 card(path.join(dir, 'webview2-scorecard.json'), 'onemeg-webview2.svg', 'onemeg weighing an empty window that hosts the system web view');
+if (fs.existsSync(path.join(dir, 'scroll-scorecard.json'))) {
+  card(path.join(dir, 'scroll-scorecard.json'), 'onemeg-scroll.svg', 'onemeg weighing Scroll while it opens and reads a 1 GB log');
+}
 if (fs.existsSync(path.join(dir, 'jot-overload-scorecard.json'))) {
   card(path.join(dir, 'jot-overload-scorecard.json'), 'onemeg-jot-overload.svg', 'onemeg weighing Jot with ten times the note it is built for');
 }

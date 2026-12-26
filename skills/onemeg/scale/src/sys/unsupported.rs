@@ -36,6 +36,9 @@ pub const MEMORY_SOURCE: &str = "not measured on this system";
 /// Windows cannot be asked here, so freezes are not timed.
 pub const SEES_WINDOWS: bool = false;
 
+/// There is no window to wait for, so startup is not timed.
+pub const TIMES_STARTUP: bool = false;
+
 pub fn windows_of(_pids: &[u32]) -> Vec<usize> {
     Vec::new()
 }

@@ -21,7 +21,7 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <rect x="28" y="121" width="52" height="22" rx="5" class="badbg"/>
 <text x="54" y="137" class="bad pill" text-anchor="middle">OVER</text>
 <text x="92" y="137" class="txt">memory</text>
-<text x="372" y="137" class="txt b" text-anchor="end">62.15 MB</text>
+<text x="372" y="137" class="txt b" text-anchor="end">57.44 MB</text>
 <rect x="392" y="126" width="230" height="12" rx="6" class="track"/>
 <rect x="392" y="126" width="230.0" height="12" rx="6" class="badfill"/>
 <path d="M626 125l9 7-9 7z" class="badfill"/>
@@ -29,7 +29,7 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <rect x="28" y="151" width="52" height="22" rx="5" class="badbg"/>
 <text x="54" y="167" class="bad pill" text-anchor="middle">OVER</text>
 <text x="92" y="167" class="txt">peak</text>
-<text x="372" y="167" class="txt b" text-anchor="end">62.31 MB</text>
+<text x="372" y="167" class="txt b" text-anchor="end">59.05 MB</text>
 <rect x="392" y="156" width="230" height="12" rx="6" class="track"/>
 <rect x="392" y="156" width="230.0" height="12" rx="6" class="badfill"/>
 <path d="M626 155l9 7-9 7z" class="badfill"/>
@@ -37,7 +37,7 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <rect x="28" y="181" width="52" height="22" rx="5" class="badbg"/>
 <text x="54" y="197" class="bad pill" text-anchor="middle">OVER</text>
 <text x="92" y="197" class="txt">idle CPU</text>
-<text x="372" y="197" class="txt b" text-anchor="end">2.2 %</text>
+<text x="372" y="197" class="txt b" text-anchor="end">16.4 %</text>
 <rect x="392" y="186" width="230" height="12" rx="6" class="track"/>
 <rect x="392" y="186" width="230.0" height="12" rx="6" class="badfill"/>
 <path d="M626 185l9 7-9 7z" class="badfill"/>
@@ -51,11 +51,11 @@ text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberatio
 <rect x="28" y="241" width="52" height="22" rx="5" class="okbg"/>
 <text x="54" y="257" class="ok pill" text-anchor="middle">PASS</text>
 <text x="92" y="257" class="txt">startup</text>
-<text x="372" y="257" class="txt b" text-anchor="end">161 ms</text>
+<text x="372" y="257" class="txt b" text-anchor="end">183 ms</text>
 <rect x="392" y="246" width="230" height="12" rx="6" class="track"/>
-<rect x="392" y="246" width="123.4" height="12" rx="6" class="okfill"/>
+<rect x="392" y="246" width="140.3" height="12" rx="6" class="okfill"/>
 <text x="640" y="257" class="dim">of 300 ms</text>
 <text x="92" y="286" class="dim">weighed at rest only, no task was given · 7 processes</text>
-<text x="92" y="308" class="dim">309 MB in RAM counting shared libraries · committed 101 MB</text>
+<text x="92" y="308" class="dim">300 MB in RAM counting shared libraries · committed 96.54 MB</text>
 <text x="28" y="340" class="bad b">over budget: file, memory, peak, idle CPU</text>
 </svg>

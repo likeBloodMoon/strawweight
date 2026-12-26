@@ -90,6 +90,8 @@ extern "system" {
 struct Row {
     pid: u32,
     ppid: u32,
+    /// When the process was created, in 100 ns steps.
+    started: u64,
     stat: Stat,
 }
 
@@ -135,6 +137,7 @@ fn table() -> io::Result<Vec<Row>> {
         rows.push(Row {
             pid: info.unique_process_id as u32,
             ppid: info.inherited_from_unique_process_id as u32,
+            started: info.create_time.max(0) as u64,
             stat: Stat {
                 private: if private_ws > 0 { private_ws } else { commit },
                 resident: info.working_set_size as u64,
@@ -176,7 +179,7 @@ fn table() -> io::Result<Vec<Row>> {
 
 pub fn procs() -> io::Result<Vec<Proc>> {
     // Process 0 is the idle process; it is nobody's parent and nobody's child.
-    Ok(table()?.into_iter().filter(|r| r.pid != 0).map(|r| Proc { pid: r.pid, ppid: r.ppid, group: 0 }).collect())
+    Ok(table()?.into_iter().filter(|r| r.pid != 0).map(|r| Proc { pid: r.pid, ppid: r.ppid, group: 0, started: r.started }).collect())
 }
 
 pub fn stats(pids: &[u32]) -> Vec<(u32, Stat)> {
@@ -222,6 +225,9 @@ pub fn terminate(pid: u32) {
 pub const MEMORY_SOURCE: &str = "private working set, the Memory column in Task Manager";
 
 pub const SEES_WINDOWS: bool = true;
+
+/// Startup is the time until the window is waiting for input.
+pub const TIMES_STARTUP: bool = true;
 
 const WM_NULL: u32 = 0;
 const SMTO_NORMAL: u32 = 0;
