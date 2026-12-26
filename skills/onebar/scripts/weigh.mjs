@@ -358,8 +358,48 @@ const RUNTIME_LOADING = [
   ['sendBeacon', /\.sendBeacon\s*\(/],
 ];
 
+/** A fetch that sends something (a form, a beacon of its own) brings no page weight in. */
+const SENDS = /\bmethod\s*:\s*['"`](?:post|put|patch|delete)['"`]/i;
+
+/**
+ * What stands between a call's brackets, given the text right after its opening one.
+ * Brackets inside are matched and quoted text is left out, so neither a bracket in a
+ * string nor the next call's options are taken for part of this one.
+ */
+function callArguments(js) {
+  let depth = 1;
+  let out = '';
+  for (let i = 0; i < js.length && i < 4000; i++) {
+    const c = js[i];
+    if (c === '"' || c === "'" || c === '`') {
+      let j = i + 1;
+      while (j < js.length && js[j] !== c) j += js[j] === '\\' ? 2 : 1;
+      // keep the quotes and short words such as a method's name; drop long text
+      const inner = js.slice(i + 1, j);
+      out += c + (/^[a-z]{1,8}$/i.test(inner) ? inner : '') + c;
+      i = j;
+      continue;
+    }
+    if (c === '(' || c === '{' || c === '[') depth++;
+    else if (c === ')' || c === '}' || c === ']') {
+      depth--;
+      if (depth === 0) return out;
+    }
+    out += c;
+  }
+  return out;
+}
+
 export function findRuntimeLoading(js) {
-  return RUNTIME_LOADING.filter(([, re]) => re.test(js)).map(([name]) => name);
+  return RUNTIME_LOADING.filter(([name, re]) => {
+    if (name !== 'fetch') return re.test(js);
+    // Every fetch call is looked at: one that loads is enough.
+    const each = new RegExp(re.source, 'g');
+    for (let m = each.exec(js); m; m = each.exec(js)) {
+      if (!SENDS.test(callArguments(js.slice(m.index + m[0].length)))) return true;
+    }
+    return false;
+  }).map(([name]) => name);
 }
 
 /** Several inline scripts on one page are named once; files keep their order. */

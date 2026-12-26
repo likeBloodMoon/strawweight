@@ -33,7 +33,9 @@ The claims need public numbers behind them.
 - **More of the old guard at work.** Kept and freeze readings for more
   document programs and for the media class, which has none yet.
 - **With and without.** The same prompt given to an agent with and without
-  each skill, both results weighed, both scorecards published.
+  each skill, both results weighed, both scorecards published. Done once
+  for onebar ([a café website](comparisons/onebar-cafe/README.md)); onemeg
+  is next, and both want more than one run.
 - **First release.** The release workflow is in place: tagging `v0.1.0`
   attaches the onemeg scale for Windows and Linux, so it can be used
   without a Rust toolchain.

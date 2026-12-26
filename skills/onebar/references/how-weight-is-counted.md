@@ -49,7 +49,9 @@ image, frame or stylesheet, workers, `WebSocket`, `EventSource` and
 ```
 
 It is a warning, not a failure: the scale has no number to hold against the
-budget, and a mention in a comment sets it off too. In `--json` it is a
+budget, and a mention in a comment sets it off too. A `fetch` that only
+sends something, with `method: "POST"` and the like, is not counted as
+loading. In `--json` it is a
 problem of type `runtime`. Treat the page's weight as a lower bound until
 the same page has been checked in a browser.
 

@@ -266,3 +266,23 @@ test('findRuntimeLoading names the ways a script can ask for more', () => {
   assert.deepEqual(names('import("./known.js")'), []);
   assert.deepEqual(names('new Worker("w.js"); new WebSocket(u)'), ['new Worker', 'new WebSocket']);
 });
+
+test('a fetch that sends a form is not taken for loading more', () => {
+  const send = 'fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) })';
+  assert.deepEqual(findRuntimeLoading(send), []);
+  assert.deepEqual(findRuntimeLoading("fetch('/subscribe', {method:'post', body})"), []);
+  // one that sends and one that loads: the loading one still counts
+  assert.deepEqual(findRuntimeLoading(`${send}; fetch("/menu.json")`), ['fetch']);
+  // a GET with options is still loading
+  assert.deepEqual(findRuntimeLoading('fetch(url, { method: "GET", cache: "no-store" })'), ['fetch']);
+});
+
+test('whether a fetch sends is read from its own brackets, not from the call after it', () => {
+  // no semicolons: the second call's POST must not excuse the first, which loads
+  assert.deepEqual(findRuntimeLoading("fetch('/menu.json')\nfetch('/subscribe', {method:'POST'})"), ['fetch']);
+  assert.deepEqual(findRuntimeLoading("fetch('/menu.json').then(r => fetch('/log', { method: 'POST', body: r }))"), ['fetch']);
+  // brackets and a quoted bracket inside the options do not end the call early
+  assert.deepEqual(findRuntimeLoading("fetch(api('/send'), { headers: h(), body: JSON.stringify({ note: ')' }), method: 'POST' })"), []);
+  // the word in the address is not the method
+  assert.deepEqual(findRuntimeLoading("fetch('/items?method=post')"), ['fetch']);
+});

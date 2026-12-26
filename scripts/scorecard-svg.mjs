@@ -21,6 +21,17 @@ const mib = (b) => {
   return mb < 100 ? `${mb.toFixed(2)} MB` : `${Math.round(mb)} MB`;
 };
 
+/** Break a sentence into lines no longer than `width`, so nothing runs off the card. */
+function wrap(text, width) {
+  const out = [];
+  for (const word of String(text).split(/\s+/)) {
+    const last = out[out.length - 1];
+    if (last !== undefined && `${last} ${word}`.length <= width) out[out.length - 1] = `${last} ${word}`;
+    else out.push(word);
+  }
+  return out;
+}
+
 // Each line is one of: { row }, { note, tone }, { gap }.
 const lines = [];
 let title;
@@ -35,7 +46,14 @@ if (data.tool === 'onebar') {
     if (!p.pass) {
       const heavy = [...p.files].sort((a, b) => b.bytes - a.bytes).slice(0, 4);
       for (const f of heavy) lines.push({ lead: kb(f.bytes), note: f.path, tone: 'dim' });
-      for (const x of p.problems) lines.push({ note: `x ${x.detail}`, tone: 'bad' });
+    }
+    // A warning is told on a passing page too; it never counts against the page.
+    for (const x of p.problems) {
+      const warning = x.type === 'runtime' || (x.type === 'external' && o.external !== 'fail');
+      if (p.pass && !warning) continue;
+      const [first, ...rest] = wrap(x.detail, 82);
+      lines.push({ note: `${warning ? '!' : 'x'} ${first}`, tone: warning ? 'dim' : 'bad' });
+      for (const more of rest) lines.push({ note: `  ${more}`, tone: warning ? 'dim' : 'bad' });
     }
   }
   const failed = data.pages.filter((p) => !p.pass).length;
