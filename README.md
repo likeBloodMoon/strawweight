@@ -21,11 +21,11 @@ asks you how big the result may be, and comes with a real program that weighs
 what was built and fails the build when it is over.
 
 <!-- headline:start -->
-Jot, the example app in this repo, idles at **1.20 MB**. An empty Electron window idles at **57.86 MB**.
+Jot, the example app in this repo, idles at **1.21 MB**. An empty Electron window idles at **60.25 MB**.
 <!-- headline:end -->
 
 <!-- scroll:start -->
-Scroll, the other example, opens a 1 GB log of 10.7 million lines and never holds more than **2.08 MB**. While it counts those lines its window never takes longer than 3 ms to answer.
+Scroll, the other example, opens a 1 GB log of 10.7 million lines and never holds more than **2.09 MB**. While it counts those lines its window never takes longer than 4 ms to answer.
 <!-- scroll:end -->
 
 <p align="center">
@@ -157,19 +157,19 @@ on a developer's PC.
 <!-- comparison:start -->
 | Program | Shipped size | Idle memory | Processes |
 |---|---|---|---|
-| **Jot (native controls)** | **136 KB** | **1.20 MB** | 1 |
-| Notepad, as shipped on that machine | 352 KB | 2.09 MB | 1 |
-| Empty Windows Forms window (.NET, runtime not counted) | 177 KB | 4.86 MB | 1 |
-| Paint, as shipped on that machine | 856 KB | 7.82 MB | 1 |
-| Empty window hosting the system web view (WebView2) | 2.32 MB | 57.44 MB | 7 |
-| Empty Electron window | 358 MB | 57.86 MB | 4 |
+| **Jot (native controls)** | **136 KB** | **1.21 MB** | 1 |
+| Notepad, as shipped on that machine | 352 KB | 2.03 MB | 1 |
+| Empty Windows Forms window (.NET, runtime not counted) | 177 KB | 5.02 MB | 1 |
+| Paint, as shipped on that machine | 856 KB | 7.77 MB | 1 |
+| Empty window hosting the system web view (WebView2) | 2.32 MB | 59.68 MB | 7 |
+| Empty Electron window | 358 MB | 60.25 MB | 4 |
 
-An empty Electron window uses about 48 times the memory of Jot and ships at
+An empty Electron window uses about 50 times the memory of Jot and ships at
 about 2,700 times the size. The web view shell is 2.32 MB on disk and
-57.44 MB in memory across 7 processes, because those processes are a
+59.68 MB in memory across 7 processes, because those processes are a
 browser. onemeg counts every process an app starts, so that can't hide.
 
-Measured in [this CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51872710306) on GitHub's `windows-latest` machine.
+Measured in [this CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/52172132454) on GitHub's `windows-latest` machine.
 <!-- comparison:end -->
 
 The two browser-based rows trade places from run to run; both stay near
@@ -191,7 +191,7 @@ real work and then undo it, and it adds three readings:
 | **freeze** | the longest its window went without answering | slow work on the window's own thread |
 
 <!-- atwork:start -->
-Pasting in a 100 KB note, saving it and deleting it again takes Jot from 1.20 MB to a peak of **1.68 MB**. Afterwards it holds 480 KB more than before, and its window never took longer than 32 ms to answer. Given ten times that note, it keeps 4.05 MB and its window stalls for 289 ms: over its class on both, and the scale says so.
+Pasting in a 100 KB note, saving it and deleting it again takes Jot from 1.21 MB to a peak of **1.67 MB**. Afterwards it holds 476 KB more than before, and its window never took longer than 21 ms to answer. Given ten times that note, it keeps 4.05 MB and its window stalls for 171 ms: over its class on both, and the scale says so.
 <!-- atwork:end -->
 
 The skill teaches the agent the techniques that keep those three low: hold
@@ -212,28 +212,32 @@ Each program open with nothing loaded, then holding a real document:
 
 | Program | Ships at | At rest | Holding the document | Peak | Startup | The document |
 |---|---|---|---|---|---|---|
-| Notepad, as shipped on that machine | 352 KB | 2.04 MB |  | 2.50 MB | 72 ms |  |
+| Notepad, as shipped on that machine | 352 KB | 2.11 MB |  | 2.48 MB | 50 ms |  |
 | **utility class limit** | **1 MB** | **10 MB** | | **20 MB** | **300 ms** | |
-| 7-Zip File Manager | 5.63 MB | 2.24 MB | 4.11 MB | 4.26 MB | 210 ms | a folder of 5,000 files |
-| Notepad++ | 27.24 MB | 13.07 MB | 27.36 MB | 29.59 MB | 323 ms | a 5 MB text file |
-| SumatraPDF | 19.35 MB | 3.40 MB | 6.58 MB | 10.36 MB | 263 ms | a 300-page PDF |
+| 7-Zip File Manager | 5.63 MB | 2.25 MB | 4.12 MB | 4.26 MB | 194 ms | a folder of 5,000 files |
+| Notepad++ | 27.24 MB | 13.02 MB | 27.06 MB | 29.28 MB | 226 ms | a 5 MB text file |
+| SumatraPDF | 19.35 MB | 3.41 MB | 6.78 MB | 10.39 MB | 117 ms | a 300-page PDF |
 | **document class limit** | **32 MB** | **25 MB** | | **64 MB** | **600 ms** | |
-| Paint, as shipped on that machine | 856 KB | 7.61 MB | 132 MB | 133 MB | 28 ms | a 12-megapixel picture |
-| JPEGView | 10.33 MB |  | 40.00 MB | 40.58 MB | 17 ms | a 12-megapixel picture |
-| MPC-HC | 71.39 MB | 5.10 MB |  | 5.15 MB | 65 ms |  |
+| Paint, as shipped on that machine | 856 KB | 7.61 MB | 132 MB | 133 MB | 15 ms | a 12-megapixel picture |
+| JPEGView | 10.33 MB |  | 39.97 MB | 39.97 MB | 12 ms | a 12-megapixel picture |
+| MPC-HC | 71.39 MB | 5.12 MB |  | 5.16 MB | 50 ms |  |
 | **media class limit** | **96 MB** | **25 MB** | | **150 MB** | **600 ms** | |
+| Sublime Text | 70.09 MB | 40.41 MB | 52.89 MB | 54.64 MB | 40 ms | a 5 MB text file |
+| Krita | 575 MB | 239 MB | 400 MB | 461 MB | 307 ms | a 12-megapixel picture |
+| Inkscape | 636 MB | 105 MB | 559 MB | 559 MB | 205 ms | a drawing of 5,000 curves |
+| **studio class limit** | **750 MB** | **300 MB** | | **750 MB** | **1000 ms** | |
 
 And at work, where the work could be started and undone from a script:
 
 | Program | The task | At rest | Peak | Kept | Longest freeze |
 |---|---|---|---|---|---|
-| Notepad | a 100 KB note pasted in, then deleted | 2.06 MB | 2.50 MB | 448 KB | 34 ms |
-| **Jot**, this repo's example app | the same note, also saved to disk | 1.20 MB | 1.68 MB | 480 KB | 32 ms |
+| Notepad | a 100 KB note pasted in, then deleted | 2.05 MB | 2.48 MB | 444 KB | 25 ms |
+| **Jot**, this repo's example app | the same note, also saved to disk | 1.21 MB | 1.67 MB | 476 KB | 21 ms |
 | **utility class limit** | | **10 MB** | **20 MB** | **1 MB** | **100 ms** |
-| Notepad++ | a 5 MB text file opened, then closed | 13.13 MB | 29.18 MB | 2.32 MB | 11 ms |
+| Notepad++ | a 5 MB text file opened, then closed | 13.18 MB | 29.08 MB | 2.14 MB | 13 ms |
 | **document class limit** | | **25 MB** | **64 MB** | **4 MB** | **100 ms** |
 
-Weighed in [this CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/51872710306) on GitHub's `windows-latest` machine. Versions weighed: 7-Zip 26.06, Notepad++ 8.9.9.1, SumatraPDF 3.6.1, JPEGView 1.3.46, MPC-HC 2.8.7; all 64-bit.
+Weighed in [this CI run](https://github.com/likeBloodMoon/strawweight/actions/runs/52172132454) on GitHub's `windows-latest` machine. Versions weighed: 7-Zip 26.06, Notepad++ 8.9.9.1, SumatraPDF 3.6.1, JPEGView 1.3.46, MPC-HC 2.8.7, Sublime Text 4.0.0.421500, Krita 5.3.4.1, Inkscape 1.4.4; all 64-bit.
 <!-- oldguard:end -->
 
 Kept and freeze need a program's work to be driven from a script without

@@ -818,7 +818,7 @@ function changeText(change) {
 export const VERSION = '0.1.0';
 
 /** Which limits these are and who set them, for the first line of a scorecard. */
-function limitsText(options) {
+export function limitsText(options) {
   const which = options.bars == null ? 'own limits' : options.from === 'default' ? `${barsText(options.bars)} (default, nobody chose)` : barsText(options.bars);
   return `${which} · budget ${formatSize(options.budget)} per page · ${options.maxRequests} requests`;
 }

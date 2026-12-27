@@ -71,7 +71,8 @@ toolkit is the one thing you can't change later.
 
 1. **Is it already decided?** An `onemeg.json` in the project holds the
    limits. So does the request itself, if it names a class or a number
-   ("under 50 MB of memory"). Then don't ask. Say what you are working to.
+   ("under 50 MB of memory"). Then don't ask. Say what you are working to,
+   and if it was only in the request, write it down as in step 3.
 2. **If not, ask one question.** Use your question tool if you have one.
    Offer the classes that suit this app, put the one you would pick first
    and say why, and say that numbers of their own are fine. Put it in terms

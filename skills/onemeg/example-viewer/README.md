@@ -34,8 +34,8 @@ Each of these is a section of [`../references/discipline.md`](../references/disc
   nothing.
 
 <!-- dialog:start -->
-  Measured in CI: with a 1 GB log open Scroll holds 2.07 MB. Open the
-  system's file dialog once and close it again, and it holds 6.41 MB. The
+  Measured in CI: with a 1 GB log open Scroll holds 2.08 MB. Open the
+  system's file dialog once and close it again, and it holds 6.71 MB. The
   dialog's own libraries stay behind, which is why they are not loaded
   before they are asked for.
 <!-- dialog:end -->

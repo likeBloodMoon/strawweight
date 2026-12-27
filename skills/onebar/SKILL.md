@@ -39,7 +39,8 @@ Settle this before you design anything.
 
 1. **Is it already decided?** An `onebar.json` in the project holds the
    limits. So does the request itself, if it names a size, a range or a
-   speed. Then don't ask. Say which limit you are working to.
+   speed. Then don't ask. Say which limit you are working to, and if it was
+   only in the request, write it down as in step 3.
 2. **If not, ask one question.** Use your question tool if you have one.
    Offer the ranges that suit this site, put the one you would pick first
    and say why, and say that any number of their own is fine. Put it in
@@ -119,9 +120,11 @@ These are the difference between a real budget and a number in a README.
   again with `--browser`, or put that content in the HTML. With no browser
   on the machine, say the page was not weighed in full.
 - **The page works before JavaScript arrives.** Content and navigation are
-  in the HTML.
+  in the HTML. The exception is an application the human asked for that has
+  nothing to show without script. Then only `--browser` gives its real
+  weight.
 
-## What fits in 100 kB
+## What fits in a small limit
 
 More than people expect. Layout, colour, typography, SVG illustration and
 CSS animation cost almost nothing. A page can look expensive and weigh 40 kB.
@@ -135,7 +138,8 @@ Defaults to reach for:
   illustration. CSS for gradients, patterns and shapes.
 - **CSS:** one stylesheet, hand-written or purged. No runtime framework.
 - **JavaScript:** none unless the page needs behaviour HTML and CSS can't
-  give it. Then one small module, no framework.
+  give it. Then one small module, no framework. At 3 or 4 bars there is room
+  for a framework if the job needs one, and the human chose that room.
 - **Embeds** (maps, video, social posts): a static image that links out or
   loads the embed on click.
 

@@ -4,6 +4,7 @@
 //
 //   node scripts/scorecard-svg.mjs <scorecard.json> <out.svg> ["Caption shown above the card"]
 import fs from 'node:fs';
+import { barsText, limitsText, rangeOf } from '../skills/onebar/scripts/weigh.mjs';
 
 const [, , input, output, caption = ''] = process.argv;
 if (!input || !output) {
@@ -40,7 +41,7 @@ let pass;
 
 if (data.tool === 'onebar') {
   const o = data.options;
-  title = `onebar · budget ${kb(o.budget)} per page · ${o.maxRequests} requests · text as ${o.encoding}`;
+  title = `onebar · ${limitsText(o)} · ${data.mode === 'browser' ? 'opened in a browser' : `text as ${o.encoding}`}`;
   for (const p of data.pages) {
     lines.push({ row: { ok: p.pass, label: p.page, value: kb(p.bytes), ratio: p.bytes / p.budget, tail: `${p.requests} req` } });
     if (!p.pass) {
@@ -55,6 +56,7 @@ if (data.tool === 'onebar') {
       lines.push({ note: `${warning ? '!' : 'x'} ${first}`, tone: warning ? 'dim' : 'bad' });
       for (const more of rest) lines.push({ note: `  ${more}`, tone: warning ? 'dim' : 'bad' });
     }
+    if (p.fits) lines.push({ note: `fits: ${barsText(p.fits)} (${kb(rangeOf(p.fits).budget)}, ${rangeOf(p.fits).maxRequests} requests), if whoever owns the limit wants that`, tone: 'dim' });
   }
   const failed = data.pages.filter((p) => !p.pass).length;
   const noun = data.pages.length === 1 ? 'page' : 'pages';
@@ -63,7 +65,7 @@ if (data.tool === 'onebar') {
 } else if (data.tool === 'onemeg') {
   const b = data.budget;
   const m = data.measured;
-  title = b.class ? `onemeg · ${b.class} class` : 'onemeg';
+  title = `onemeg · ${b.class} class${b.from === 'default' ? ' (default, nobody chose)' : ''}${b.own.length ? `, own limit for ${b.own.join(', ')}` : ''}`;
   const ratios = {
     file: m.fileBytes / b.maxFile,
     memory: m.privateBytes / b.maxMemory,
@@ -101,6 +103,7 @@ if (data.tool === 'onebar') {
   for (const w of wrapped) lines.push({ note: w, tone: 'dim' });
   const over = data.verdicts.filter((v) => !v.pass).map((v) => v.metric);
   pass = over.length === 0;
+  if (!pass && data.fits) lines.push({ note: `fits: ${data.fits} class, if whoever owns the limit wants that`, tone: 'dim' });
   verdict = pass ? 'under budget' : `over budget: ${over.join(', ')}`;
 } else {
   console.error('not a onebar or onemeg scorecard');
