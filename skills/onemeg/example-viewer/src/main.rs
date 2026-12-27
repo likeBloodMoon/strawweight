@@ -56,7 +56,7 @@ fn grouped(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -221,7 +221,20 @@ mod app {
     #[link(name = "user32")]
     extern "system" {
         fn RegisterClassExW(class: *const WndClassExW) -> u16;
-        fn CreateWindowExW(ex_style: u32, class: *const u16, title: *const u16, style: u32, x: i32, y: i32, w: i32, h: i32, parent: Handle, menu: Handle, instance: Handle, param: *mut c_void) -> Handle;
+        fn CreateWindowExW(
+            ex_style: u32,
+            class: *const u16,
+            title: *const u16,
+            style: u32,
+            x: i32,
+            y: i32,
+            w: i32,
+            h: i32,
+            parent: Handle,
+            menu: Handle,
+            instance: Handle,
+            param: *mut c_void,
+        ) -> Handle;
         fn DefWindowProcW(hwnd: Handle, msg: u32, wparam: usize, lparam: isize) -> isize;
         fn GetMessageW(msg: *mut Msg, hwnd: Handle, min: u32, max: u32) -> i32;
         fn PeekMessageW(msg: *mut Msg, hwnd: Handle, min: u32, max: u32, remove: u32) -> i32;
@@ -248,7 +261,22 @@ mod app {
 
     #[link(name = "gdi32")]
     extern "system" {
-        fn CreateFontW(height: i32, width: i32, escapement: i32, orientation: i32, weight: i32, italic: u32, underline: u32, strike: u32, charset: u32, out_precision: u32, clip_precision: u32, quality: u32, pitch: u32, face: *const u16) -> Handle;
+        fn CreateFontW(
+            height: i32,
+            width: i32,
+            escapement: i32,
+            orientation: i32,
+            weight: i32,
+            italic: u32,
+            underline: u32,
+            strike: u32,
+            charset: u32,
+            out_precision: u32,
+            clip_precision: u32,
+            quality: u32,
+            pitch: u32,
+            face: *const u16,
+        ) -> Handle;
         fn DeleteObject(object: Handle) -> i32;
         fn SelectObject(hdc: Handle, object: Handle) -> Handle;
         fn GetTextMetricsW(hdc: Handle, metrics: *mut TextMetricW) -> i32;
@@ -411,7 +439,7 @@ mod app {
                 while at < data.len() && (to_end || data.len() - at >= MAX_LINE) {
                     at += next_line(&data[at..]);
                     self.lines += 1;
-                    if self.lines % STEP == 0 {
+                    if self.lines.is_multiple_of(STEP) {
                         self.starts.push(self.counted_to + at as u64);
                         if began.elapsed() >= SLICE {
                             out_of_time = true;
@@ -431,7 +459,7 @@ mod app {
         }
 
         /// The bytes of the file from the start of line `line` on.
-        fn from_line(&mut self, line: u64) -> &[u8] {
+        fn text_at(&mut self, line: u64) -> &[u8] {
             let known = (line / STEP) as usize;
             let offset = self.starts[known.min(self.starts.len() - 1)];
             if offset >= self.size {
@@ -568,7 +596,7 @@ mod app {
             let Some(doc) = self.doc.as_mut() else { return };
             doc.count_some();
             let done = doc.counted();
-            if done || self.last_report.map_or(true, |t| t.elapsed() >= Duration::from_millis(120)) {
+            if done || self.last_report.is_none_or(|t| t.elapsed() >= Duration::from_millis(120)) {
                 self.last_report = Some(Instant::now());
                 self.report();
             }
@@ -613,7 +641,7 @@ mod app {
             let hints: [&str; 7] = ["Scroll  ·  a viewer for text files of any size", "", "Ctrl+O    open a file", "Ctrl+W    close it", "F5        reload", "", "or run    scroll <file>"];
             let has_doc = self.doc.is_some();
             let mut data: &[u8] = match self.doc.as_mut() {
-                Some(doc) if lines > 0 => doc.from_line(top),
+                Some(doc) if lines > 0 => doc.text_at(top),
                 _ => &[],
             };
             for r in 0..rows {
@@ -656,8 +684,8 @@ mod app {
         if library.is_null() {
             return Picked::Failed(0);
         }
-        let entry = GetProcAddress(library, b"GetOpenFileNameW\0".as_ptr());
-        let why = GetProcAddress(library, b"CommDlgExtendedError\0".as_ptr());
+        let entry = GetProcAddress(library, c"GetOpenFileNameW".as_ptr().cast());
+        let why = GetProcAddress(library, c"CommDlgExtendedError".as_ptr().cast());
         let mut picked = Picked::Failed(0);
         if !entry.is_null() && !why.is_null() {
             let get_open_file_name: unsafe extern "system" fn(*mut OpenFileNameW) -> i32 = std::mem::transmute(entry);
@@ -881,7 +909,20 @@ mod app {
             if RegisterClassExW(&class) == 0 {
                 return;
             }
-            let hwnd = CreateWindowExW(0, class_name.as_ptr(), wide("Scroll").as_ptr(), WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_VSCROLL, CW_USEDEFAULT, CW_USEDEFAULT, 900, 640, null_mut(), null_mut(), instance, null_mut());
+            let hwnd = CreateWindowExW(
+                0,
+                class_name.as_ptr(),
+                wide("Scroll").as_ptr(),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_VSCROLL,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                900,
+                640,
+                null_mut(),
+                null_mut(),
+                instance,
+                null_mut(),
+            );
             if hwnd.is_null() {
                 return;
             }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Makes the documents the old guard is weighed with: a big text file, a folder of many
-// files, a long PDF and a large picture. Everything is generated, so every run uses
+// files, a long PDF, a large picture and a dense drawing. Everything is generated, so every run uses
 // exactly the same load.
 //
 //   node scripts/make-load.mjs <output folder>
@@ -100,4 +100,13 @@ const sentence = 'The quick brown fox jumps over the lazy dog and makes a note o
   fs.writeFileSync(path.join(out, 'photo.bmp'), bmp);
 }
 
-console.log(`load written to ${out}: big.txt (5 MB), many/ (5,000 files), book.pdf (300 pages), photo.bmp (4000 x 3000)`);
+// A drawing of 5,000 curves.
+{
+  let seed = 7;
+  const next = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  const at = () => `${next(4000)} ${next(4000)}`;
+  const curves = Array.from({ length: 5000 }, () => `<path d="M${at()}C${at()} ${at()} ${at()}" stroke="#${next(4096).toString(16).padStart(3, '0')}"/>`);
+  fs.writeFileSync(path.join(out, 'drawing.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4000 4000" fill="none" stroke-width="3">${curves.join('')}</svg>`);
+}
+
+console.log(`load written to ${out}: big.txt (5 MB), many/ (5,000 files), book.pdf (300 pages), photo.bmp (4000 x 3000), drawing.svg (5,000 curves)`);

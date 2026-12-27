@@ -9,6 +9,7 @@ it.
 | **utility** (default) | tray tools, scratchpads, single-purpose windows | 1 MB | 10 MB | 20 MB | 1 MB | 300 ms |
 | **document** | editors, viewers, file managers, search tools | 32 MB | 25 MB | 64 MB | 4 MB | 600 ms |
 | **media** | picture, audio and video programs | 96 MB | 25 MB | 150 MB | 8 MB | 600 ms |
+| **studio** | large editors: drawing, sound, 3D, code | 750 MB | 300 MB | 750 MB | 32 MB | 1000 ms |
 
 In every class: idle CPU under 0.5 % of one core, and no freeze longer than
 100 ms. An idle app must cost nothing and a window that stops answering is
@@ -30,9 +31,12 @@ Choose by what the app has to hold, not by how big you would like it to be.
 - It shows a little state and reacts to the user: **utility**.
 - It opens files or folders the user chose, of any size: **document**.
 - It holds decoded pictures, sound or video: **media**.
+- It is a large editor people work in all day, with a whole project open:
+  **studio**.
 
 If you're unsure, take the smaller class. Being over it is a useful finding;
-passing a class that is too roomy teaches nothing.
+passing a class that is too roomy teaches nothing. A roomy class is a choice
+all the same, and if the human makes it, it is the right one.
 
 Set it in `onemeg.json`:
 
@@ -48,12 +52,21 @@ A single limit can be changed on purpose and wins over the class:
 
 That is the human's decision. Don't make it for them.
 
+**The peak follows the memory at rest.** Raise `maxMemory` alone and the peak
+limit goes up by as much, so the app keeps the same room to work in. Set
+`maxPeak` too and yours is used. Nothing else follows: file size, kept
+memory, idle CPU, freeze and startup stay those of the class until someone
+sets them.
+
+The first line of the scorecard says which class was used, which limits were
+set by hand, and `default, nobody chose` when there was no choice at all.
+
 ## Where the numbers come from
 
-The limits are not guesses. CI weighs programs that are known for staying
-small while doing real work, and each limit is a round number with room
-above the heaviest of them in its class. An app that matches the old guard
-passes. One that is several times heavier does not.
+The limits are not guesses. CI weighs real programs at work, most of them
+known for staying small, and each limit is a round number with room above
+the heaviest of them in its class. An app that matches the old guard passes.
+One that is several times heavier does not.
 
 <!-- oldguard:start -->
 Each program open with nothing loaded, then holding a real document:
@@ -91,8 +104,14 @@ Reading the table:
   last column, and **peak** is the most it held on the way there.
 - **Kept** and **freeze** need the program's work to be started and undone
   from a script, without touching its window by hand. That was possible for
-  the rows that show them. The kept limits for the media class have no
-  reading behind them yet; they are the document class's figure doubled.
+  the rows that show them. The kept limits for the media and studio classes
+  have no reading behind them yet. Media's is the document class's doubled,
+  and studio's is about the same share of its peak as the others'.
+- **The studio class** is not about the old guard. Its programs are large by
+  any measure, and they are there so that a project of that kind has a limit
+  too. An empty Electron window passes it.
+- Audacity, REAPER and GIMP were tried for it and left out: each was held up
+  by a question it asks on its first start, so no reading showed it at work.
 - Everything (the file search tool) was weighed in two earlier runs and
   left out. Its memory is its index of every file on the machine, and it
   read 20.60 MB in [one run](https://github.com/likeBloodMoon/strawweight/actions/runs/51689695523)
@@ -102,9 +121,9 @@ Reading the table:
   little from one Windows version to the next, so treat each figure as one
   measurement, not a constant.
 
-## Changing a class for a project
+## A class of your own
 
-If a project needs its own class, write the limits into `onemeg.json` one
+If a project needs limits no class has, write the limits into `onemeg.json` one
 by one. Weigh a program of the same kind that you consider well made first,
 with the same document, and set the limits from what it does. That is the
 method used here.

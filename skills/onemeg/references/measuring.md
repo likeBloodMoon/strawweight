@@ -171,7 +171,7 @@ unchecked, and the scorecard says so on every run.
 
 ## Where the limits come from
 
-From weighing programs known for staying small, in CI. `classes.md` has the
+From weighing real programs in CI, most of them known for staying small. `classes.md` has the
 readings and the reasoning. Set your own in `onemeg.json` at any time.
 
 ## Without the scale
@@ -225,5 +225,16 @@ the scale doesn't know is an error, exit 2. The scale never falls back to
 the defaults quietly: that would judge the app against limits nobody chose.
 
 The class sets every limit. A single limit in the file wins over the class,
-and a flag wins over the file. The peak limit is never taken as lower than
+and a flag wins over the file. Raising `maxMemory` raises the peak limit by as
+much unless `maxPeak` is set, and the peak limit is never taken as lower than
 the at-rest limit.
+
+The file is plain JSON, so a backslash in a path is written `\\`.
+
+## Comparing with last time
+
+`--save last.json` writes the result to a file. `--compare last.json` puts what
+each reading gained or lost since then at the end of its line. It only
+informs; the limits alone decide. Memory differs a little from run to run, so
+a few dozen kilobytes either way mean nothing. A result from Windows is not
+compared with one from Linux, because they count memory differently.

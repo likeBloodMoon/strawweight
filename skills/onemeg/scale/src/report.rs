@@ -1,20 +1,52 @@
 //! The scorecard, as text and as JSON.
 
-use crate::budget::{format_size, Budget, Measurement, Skipped, Verdict, CLASSES, DEFAULT_CLASS, DEFAULT_MAX_CPU, DEFAULT_MAX_FREEZE_MS};
+use crate::budget::{class_that_holds, format_size, Budget, From, Measurement, Skipped, Verdict, CLASSES, DEFAULT_CLASS, DEFAULT_MAX_CPU, DEFAULT_MAX_FREEZE_MS};
+use std::collections::BTreeMap;
 
 const CELLS: usize = 20;
 
-pub fn text(verdicts: &[Verdict], skipped: &[Skipped], m: &Measurement, b: &Budget, notes: &[String], color: bool) -> String {
+/// The readings of an earlier run, by their names in the JSON.
+pub type Before = BTreeMap<String, f64>;
+
+/// How far a reading has moved since the earlier run, in words, or nothing to say.
+fn change(metric: &str, m: &Measurement, before: &Before) -> Option<String> {
+    let bytes = |name: &str, now: Option<u64>| {
+        let (now, was) = (now?, *before.get(name)? as u64);
+        Some(if now == was { "same".to_string() } else { format!("{}{}", if now > was { "+" } else { "-" }, format_size(now.abs_diff(was))) })
+    };
+    let number = |name: &str, now: Option<f64>, unit: &str, digits: usize| {
+        let moved = format!("{:+.digits$}", now? - before.get(name)?);
+        Some(if moved.trim_matches(['+', '-', '0', '.']).is_empty() { "same".to_string() } else { format!("{moved} {unit}") })
+    };
+    match metric {
+        "file" => bytes("fileBytes", m.file_bytes),
+        "memory" => bytes("privateBytes", m.private),
+        "peak" => bytes("peakPrivateBytes", m.peak_private),
+        "kept" => bytes("keptBytes", m.kept),
+        "idle CPU" => number("idleCpuPercent", m.cpu_percent, "%", 1),
+        "freeze" => number("freezeMs", m.freeze_ms.map(|v| v as f64), "ms", 0),
+        "startup" => number("startupMs", m.startup_ms.map(|v| v as f64), "ms", 0),
+        _ => None,
+    }
+}
+
+/// Which limits these are and who set them.
+fn limits(b: &Budget) -> String {
+    let own = if b.own.is_empty() { String::new() } else { format!(", own limit for {}", b.own.join(", ")) };
+    format!("· {} class{}{own}", b.class, if b.from == From::Default { " (default, nobody chose)" } else { "" })
+}
+
+pub fn text(verdicts: &[Verdict], skipped: &[Skipped], m: &Measurement, b: &Budget, notes: &[String], before: Option<&Before>, color: bool) -> String {
     let paint = |code: &str, s: &str| if color { format!("\x1b[{code}m{s}\x1b[0m") } else { s.to_string() };
     let mut out = String::new();
-    let head = format!("· {} class", b.class);
-    out.push_str(&format!("{} {}\n\n", paint("1", "onemeg"), paint("2", &head)));
+    out.push_str(&format!("{} {}\n\n", paint("1", "onemeg"), paint("2", &limits(b))));
     for v in verdicts {
         let filled = ((v.ratio * CELLS as f64).round() as usize).min(CELLS);
         // Plain characters only: block glyphs come out uneven in many fonts and on the web.
         let bar = format!("[{}{}{}", "#".repeat(filled), ".".repeat(CELLS - filled), if v.ratio > 1.0 { ">" } else { "]" });
         let (word, code) = if v.pass { ("PASS", "32") } else { ("OVER", "31") };
-        out.push_str(&format!("  {}  {:<9} {:>9}  {}  of {}\n", paint(code, word), v.metric, v.value, paint(code, &bar), v.limit));
+        let moved = before.map(|old| format!("{:<8}  {}", v.limit, change(v.metric, m, old).unwrap_or_else(|| "not weighed last time".into())));
+        out.push_str(&format!("  {}  {:<9} {:>9}  {}  of {}\n", paint(code, word), v.metric, v.value, paint(code, &bar), moved.as_ref().unwrap_or(&v.limit)));
     }
     // One line for each reason, so a pass is never read as covering what was not looked at.
     let mut reasons: Vec<&str> = Vec::new();
@@ -51,6 +83,11 @@ pub fn text(verdicts: &[Verdict], skipped: &[Skipped], m: &Measurement, b: &Budg
     if over.is_empty() {
         out.push_str(&paint("32", "under budget"));
     } else {
+        let fits = match class_that_holds(m) {
+            Ok(class) => format!("fits: {class} class, if whoever owns the limit wants that"),
+            Err(why) => format!("fits: {why}"),
+        };
+        out.push_str(&format!("        {}\n\n", paint("2", &fits)));
         out.push_str(&paint("31", &format!("over budget: {}", over.join(", "))));
     }
     out
@@ -76,19 +113,23 @@ fn opt<T: std::fmt::Display>(v: Option<T>) -> String {
 
 pub fn json(m: &Measurement, verdicts: &[Verdict], skipped: &[Skipped], b: &Budget, notes: &[String], memory_source: &str, cpu_source: &str) -> String {
     let pass = verdicts.iter().all(|v| v.pass);
-    let vs: Vec<String> = verdicts
-        .iter()
-        .map(|v| format!("    {{ \"metric\": \"{}\", \"value\": \"{}\", \"limit\": \"{}\", \"pass\": {} }}", esc(v.metric), esc(&v.value), esc(&v.limit), v.pass))
-        .collect();
+    let vs: Vec<String> =
+        verdicts.iter().map(|v| format!("    {{ \"metric\": \"{}\", \"value\": \"{}\", \"limit\": \"{}\", \"pass\": {} }}", esc(v.metric), esc(&v.value), esc(&v.limit), v.pass)).collect();
     let ns: Vec<String> = notes.iter().map(|n| format!("\"{}\"", esc(n))).collect();
-    let ks: Vec<String> = skipped
-        .iter()
-        .map(|k| format!("    {{ \"metric\": \"{}\", \"limit\": \"{}\", \"why\": \"{}\" }}", esc(k.metric), esc(&k.limit), esc(&k.why)))
-        .collect();
+    let ks: Vec<String> = skipped.iter().map(|k| format!("    {{ \"metric\": \"{}\", \"limit\": \"{}\", \"why\": \"{}\" }}", esc(k.metric), esc(&k.limit), esc(&k.why))).collect();
     let not_checked = if ks.is_empty() { "[]".to_string() } else { format!("[\n{}\n  ]", ks.join(",\n")) };
     let budget = format!(
-        "{{ \"class\": \"{}\", \"maxFile\": {}, \"maxMemory\": {}, \"maxPeak\": {}, \"maxKept\": {}, \"maxCpu\": {}, \"maxFreeze\": {}, \"maxStartup\": {} }}",
-        esc(b.class), b.max_file, b.max_memory, b.max_peak, b.max_kept, b.max_cpu, b.max_freeze_ms, b.max_startup_ms
+        "{{ \"class\": \"{}\", \"from\": \"{}\", \"own\": [{}], \"maxFile\": {}, \"maxMemory\": {}, \"maxPeak\": {}, \"maxKept\": {}, \"maxCpu\": {}, \"maxFreeze\": {}, \"maxStartup\": {} }}",
+        esc(b.class),
+        b.from.name(),
+        b.own.iter().map(|n| format!("\"{n}\"")).collect::<Vec<_>>().join(", "),
+        b.max_file,
+        b.max_memory,
+        b.max_peak,
+        b.max_kept,
+        b.max_cpu,
+        b.max_freeze_ms,
+        b.max_startup_ms
     );
     let measured = format!(
         "{{ \"fileBytes\": {}, \"privateBytes\": {}, \"residentBytes\": {}, \"peakBytes\": {}, \"committedBytes\": {}, \"exact\": {}, \"idleCpuPercent\": {}, \"startupMs\": {}, \"processes\": {}, \"peakPrivateBytes\": {}, \"afterTaskBytes\": {}, \"keptBytes\": {}, \"freezeMs\": {} }}",
@@ -107,9 +148,10 @@ pub fn json(m: &Measurement, verdicts: &[Verdict], skipped: &[Skipped], b: &Budg
         opt(m.freeze_ms),
     );
     format!(
-        "{{\n  \"tool\": \"onemeg\",\n  \"version\": \"{}\",\n  \"pass\": {},\n  \"budget\": {},\n  \"measured\": {},\n  \"memorySource\": \"{}\",\n  \"cpuSource\": \"{}\",\n  \"verdicts\": [\n{}\n  ],\n  \"notChecked\": {},\n  \"notes\": [{}]\n}}",
+        "{{\n  \"tool\": \"onemeg\",\n  \"version\": \"{}\",\n  \"pass\": {},\n  \"fits\": {},\n  \"budget\": {},\n  \"measured\": {},\n  \"memorySource\": \"{}\",\n  \"cpuSource\": \"{}\",\n  \"verdicts\": [\n{}\n  ],\n  \"notChecked\": {},\n  \"notes\": [{}]\n}}",
         env!("CARGO_PKG_VERSION"),
         pass,
+        class_that_holds(m).map_or("null".into(), |c| format!("\"{c}\"")),
         budget,
         measured,
         esc(memory_source),
@@ -148,7 +190,18 @@ mod tests {
     use crate::budget::{judge, KB, MB};
 
     fn sample() -> (Measurement, Budget) {
-        let m = Measurement { file_bytes: Some(184 * KB), private: Some(12 * MB), resident: Some(15 * MB), peak: Some(16 * MB), committed: None, exact: true, cpu_percent: Some(0.0), startup_ms: Some(38), process_count: 2, ..Default::default() };
+        let m = Measurement {
+            file_bytes: Some(184 * KB),
+            private: Some(12 * MB),
+            resident: Some(15 * MB),
+            peak: Some(16 * MB),
+            committed: None,
+            exact: true,
+            cpu_percent: Some(0.0),
+            startup_ms: Some(38),
+            process_count: 2,
+            ..Default::default()
+        };
         (m, Budget::default())
     }
 
@@ -159,7 +212,7 @@ mod tests {
             Skipped { metric: "kept", limit: "1.00 MB".into(), why: "no --task was given, so the app was weighed at rest only".into() },
             Skipped { metric: "freeze", limit: "100 ms".into(), why: "the app showed no window".into() },
         ];
-        let t = text(&judge(&m, &b), &skipped, &m, &b, &["something to know".into()], false);
+        let t = text(&judge(&m, &b), &skipped, &m, &b, &["something to know".into()], None, false);
         assert!(t.contains("PASS  file"), "{t}");
         assert!(t.contains("OVER  memory"), "{t}");
         assert!(t.contains("2 processes"), "{t}");
@@ -167,7 +220,8 @@ mod tests {
         assert!(t.contains("note: something to know"), "{t}");
         assert!(t.ends_with("over budget: memory"), "{t}");
         assert!(!t.contains('\x1b'), "no colour codes unless asked");
-        assert!(t.starts_with("onemeg · utility class"), "{t}");
+        assert!(t.starts_with("onemeg · utility class (default, nobody chose)\n"), "{t}");
+        assert!(t.contains("fits: document class, if whoever owns the limit wants that"), "{t}");
         assert!(t.contains("----  not checked: kept (no --task was given, so the app was weighed at rest only)"), "{t}");
         assert!(t.contains("----  not checked: freeze (the app showed no window)"), "{t}");
     }
@@ -177,7 +231,7 @@ mod tests {
         let (m, b) = sample();
         let why = "timing a window is not built for this system yet";
         let skipped = [Skipped { metric: "freeze", limit: "100 ms".into(), why: why.into() }, Skipped { metric: "startup", limit: "300 ms".into(), why: why.into() }];
-        let t = text(&judge(&m, &b), &skipped, &m, &b, &[], false);
+        let t = text(&judge(&m, &b), &skipped, &m, &b, &[], None, false);
         assert_eq!(t.matches("not checked").count(), 1, "{t}");
         assert!(t.contains("not checked: freeze, startup (timing a window"), "{t}");
         let j = json(&m, &judge(&m, &b), &skipped, &b, &[], "source", "ticks");
@@ -193,7 +247,7 @@ mod tests {
         m.after = Some(5 * MB);
         m.kept = Some(3 * MB);
         m.freeze_ms = Some(40);
-        let t = text(&judge(&m, &b), &[], &m, &b, &[], false);
+        let t = text(&judge(&m, &b), &[], &m, &b, &[], None, false);
         assert!(t.contains("PASS  peak"), "{t}");
         assert!(t.contains("OVER  kept"), "{t}");
         assert!(t.contains("PASS  freeze"), "{t}");
@@ -215,7 +269,7 @@ mod tests {
     fn text_says_under_budget_when_all_pass() {
         let (mut m, b) = sample();
         m.private = Some(2 * MB);
-        assert!(text(&judge(&m, &b), &[], &m, &b, &[], false).ends_with("under budget"));
+        assert!(text(&judge(&m, &b), &[], &m, &b, &[], None, false).ends_with("under budget"));
     }
 
     #[test]
@@ -230,5 +284,37 @@ mod tests {
         assert!(j.contains("a \\\"quoted\\\" note"));
         assert!(j.contains("\"notChecked\": []"), "{j}");
         assert_eq!(j.matches('{').count(), j.matches('}').count());
+    }
+
+    #[test]
+    fn limits_set_by_hand_are_named() {
+        let (m, mut b) = sample();
+        b.from = From::File;
+        assert!(text(&[], &[], &m, &b, &[], None, false).starts_with("onemeg · utility class\n"));
+        b.set_memory(50 * MB);
+        b.set_kept(9 * MB);
+        assert!(text(&[], &[], &m, &b, &[], None, false).starts_with("onemeg · utility class, own limit for memory, kept\n"));
+        let j = json(&m, &[], &[], &b, &[], "source", "ticks");
+        assert!(j.contains("\"from\": \"onemeg.json\", \"own\": [\"memory\", \"kept\"]"), "{j}");
+    }
+
+    #[test]
+    fn a_saved_report_can_be_read_back_and_compared_with() {
+        let (mut m, b) = sample();
+        m.freeze_ms = Some(40);
+        let saved = json(&m, &judge(&m, &b), &[], &b, &["a note with \"measured\": { in it".into()], "source", "ticks");
+        let before = crate::budget::read_report(&saved, "source").unwrap();
+        assert_eq!(before["privateBytes"], (12 * MB) as f64);
+        assert!(!before.contains_key("keptBytes") && !before.contains_key("exact"));
+        m.private = Some(13 * MB);
+        m.kept = Some(MB);
+        m.freeze_ms = Some(31);
+        let t = text(&judge(&m, &b), &[], &m, &b, &[], Some(&before), false);
+        assert!(t.contains("of 10.00 MB  +1.00 MB\n"), "{t}");
+        assert!(t.contains("of 1.00 MB   same\n"), "the file: {t}");
+        assert!(t.contains("of 1.00 MB   not weighed last time\n"), "kept: {t}");
+        assert!(t.contains("of 100 ms    -9 ms\n"), "{t}");
+        assert!(crate::budget::read_report(&saved, "another source").unwrap_err().contains("another system"));
+        assert!(crate::budget::read_report("{}", "source").is_err());
     }
 }

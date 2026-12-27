@@ -12,11 +12,11 @@ couple of megabytes.
 
 ## 1. Budget first, design second
 
-Pick the weight class before the first line (`classes.md`). Then split it:
+Have the weight class settled before the first line (`classes.md`). Then split it:
 write down what each part of the app may hold while idle and at its busiest.
 
 ```
-document class: 25 MB at rest, 100 MB peak
+document class: 25 MB at rest, 64 MB peak
   window, controls, fonts      3 MB
   the open document            what is on screen plus an index, not the file
   undo history                 capped at 4 MB

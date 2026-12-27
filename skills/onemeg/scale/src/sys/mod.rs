@@ -258,7 +258,7 @@ mod tests {
         let mut t = Tracker::new(10, 0);
         t.update(&[at(10, 1, 500), at(11, 10, 600), at(50, 1, 650)]);
         t.update(&[at(10, 1, 500), at(50, 1, 650)]); // 11 is gone
-        // much later a stranger has id 11 and starts a child
+                                                     // much later a stranger has id 11 and starts a child
         t.update(&[at(10, 1, 500), at(50, 1, 650), at(11, 50, 900), at(12, 11, 950)]);
         assert_eq!(t.pids(), vec![10]);
     }

@@ -125,7 +125,8 @@ mod win {
                 class_name: name.as_ptr(),
             };
             RegisterClassW(&class);
-            let window = CreateWindowExW(0, name.as_ptr(), name.as_ptr(), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 100, 100, 320, 200, std::ptr::null_mut(), std::ptr::null_mut(), instance, std::ptr::null_mut());
+            let window =
+                CreateWindowExW(0, name.as_ptr(), name.as_ptr(), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 100, 100, 320, 200, std::ptr::null_mut(), std::ptr::null_mut(), instance, std::ptr::null_mut());
             if window.is_null() {
                 std::process::exit(70);
             }

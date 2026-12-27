@@ -1,6 +1,6 @@
 {
   "name": "strawweight",
-  "description": "onebar and onemeg: hard size and memory budgets for coding agents",
+  "description": "onebar and onemeg: size and memory limits you pick, for coding agents",
   "owner": { "name": "likeBloodMoon" },
   "plugins": [
     {

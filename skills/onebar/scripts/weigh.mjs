@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // onebar scale: weighs every page of a built site (or one live URL) the way a
 // phone on a weak connection would load it, and fails when a page is over budget.
-// One file, no dependencies. Node 18 or newer.
+// Plain Node 18 or newer, no dependencies. browser.mjs beside it is loaded only for
+// --browser.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,9 +11,32 @@ import { fileURLToPath } from 'node:url';
 
 const posix = path.posix;
 
+/**
+ * The ranges a limit can be picked from, named for the bars of signal a page needs.
+ * references/ranges.md has the reasoning. Any other number is as good: it is the
+ * owner of the site who decides.
+ */
+export const RANGES = Object.freeze([
+  { bars: 1, budget: 100_000, maxRequests: 10, about: 'text, drawings, a photo or two: shops, menus, landing pages' },
+  { bars: 2, budget: 300_000, maxRequests: 20, about: 'several photos: portfolios, blogs, product pages' },
+  { bars: 3, budget: 1_000_000, maxRequests: 40, about: 'many photos or real behaviour: galleries, stores, small web apps' },
+  { bars: 4, budget: 2_500_000, maxRequests: 75, about: 'large web apps, maps, video; about what a home page weighs today' },
+].map(Object.freeze));
+
+export const rangeOf = (bars) => RANGES.find((r) => r.bars === Number(bars));
+
+/** The lightest range that would hold this much, or null when none does. */
+export const rangeThatHolds = (bytes, requests = 0) => RANGES.find((r) => bytes <= r.budget && requests <= r.maxRequests) || null;
+
+/** The request limit that goes with a weight nobody set a request limit for. */
+export const requestsFor = (budget) => (rangeThatHolds(budget) || RANGES[RANGES.length - 1]).maxRequests;
+
+export const barsText = (bars) => (bars === 1 ? '1 bar' : `${bars} bars`);
+
 export const DEFAULT_OPTIONS = Object.freeze({
-  budget: 100_000, // bytes on the wire per page
-  maxRequests: 10,
+  bars: 1,
+  budget: RANGES[0].budget, // bytes on the wire per page
+  maxRequests: RANGES[0].maxRequests,
   encoding: 'gzip', // how text files are assumed to be served: gzip | br | none
   external: 'fail', // requests to other origins cannot be weighed offline: fail | warn
   ignore: [],
@@ -20,7 +44,7 @@ export const DEFAULT_OPTIONS = Object.freeze({
 });
 
 // The device every srcset, <picture> and media query is resolved for.
-const PHONE = { width: 360, dpr: 2 };
+const PHONE = { width: 360, height: 780, dpr: 2 };
 
 // ---------------------------------------------------------------- sizes
 
@@ -50,13 +74,18 @@ const extOf = (p) => {
   return m ? m[1].toLowerCase() : '';
 };
 
-/** Bytes this file costs on the wire. Text is compressed; images, fonts and video already are. */
-export function transferSize(buf, filePath, encoding = 'gzip') {
-  if (encoding === 'none' || !TEXT_EXT.has(extOf(filePath))) return buf.length;
-  const packed = encoding === 'br'
+/** A file the way a good host would send it: { body, encoding }, encoding null when sent as is. */
+function packed(buf, filePath, encoding) {
+  if (encoding === 'none' || !TEXT_EXT.has(extOf(filePath))) return { body: buf, encoding: null };
+  const body = encoding === 'br'
     ? zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } })
     : zlib.gzipSync(buf, { level: 9 });
-  return Math.min(buf.length, packed.length);
+  return body.length < buf.length ? { body, encoding } : { body: buf, encoding: null };
+}
+
+/** Bytes this file costs on the wire. Text is compressed; images, fonts and video already are. */
+export function transferSize(buf, filePath, encoding = 'gzip') {
+  return packed(buf, filePath, encoding).body.length;
 }
 
 // ---------------------------------------------------------------- html
@@ -417,7 +446,7 @@ function mergeRuntime(found) {
 function runtimeProblem(found) {
   if (!found.length) return null;
   const list = found.map(({ names, where }) => `${names.join(', ')} in ${where}`).join('; ');
-  return { type: 'runtime', detail: `scripts ask for more while the page runs (${list}). That weight is not counted here: check this page in a browser's network panel too` };
+  return { type: 'runtime', detail: `scripts ask for more while the page runs (${list}). That weight is not counted here: weigh this page with --browser` };
 }
 
 /** Problems that are told but do not fail a page. */
@@ -464,10 +493,19 @@ function resolveLocal(fromDir, url) {
   return { path: abs };
 }
 
+/** The limits one page is held to: its own where it has them, else the site's. */
+function limitsFor(name, opts) {
+  const own = opts.overrides[name] || {};
+  const range = own.bars == null ? null : rangeOf(own.bars);
+  const budget = own.budget ?? range?.budget ?? opts.budget;
+  // A page given only more weight gets the requests that go with it. Left at the site's
+  // count, the new weight could not be spent on more than a file or two.
+  const follows = own.budget != null && !opts.requestsChosen ? Math.max(opts.maxRequests, requestsFor(own.budget)) : opts.maxRequests;
+  return { budget, maxRequests: own.maxRequests ?? range?.maxRequests ?? follows };
+}
+
 function settle(page, opts) {
-  const over = opts.overrides[page.page] || {};
-  page.budget = over.budget ?? opts.budget;
-  page.maxRequests = over.maxRequests ?? opts.maxRequests;
+  Object.assign(page, limitsFor(page.page, opts));
   page.bytes = page.files.reduce((sum, f) => sum + f.bytes, 0);
   if (page.bytes > page.budget) {
     page.problems.push({ type: 'over-budget', detail: `${formatSize(page.bytes)} is ${formatSize(page.bytes - page.budget)} over the ${formatSize(page.budget)} budget` });
@@ -475,20 +513,28 @@ function settle(page, opts) {
   if (page.requests > page.maxRequests) {
     page.problems.push({ type: 'too-many-requests', detail: `${page.requests} requests, the limit is ${page.maxRequests}` });
   }
+  // What the page would need as it stands, so that whoever owns the limit has a real choice.
+  if (page.bytes > page.budget || page.requests > page.maxRequests) page.fits = rangeThatHolds(page.bytes, page.requests)?.bars ?? null;
   page.pass = !page.problems.some((p) => !isWarning(p, opts.external));
   return page;
+}
+
+/** The folder of a built site and every HTML page in it that is not ignored. */
+function listPages(dir, globs) {
+  const root = path.resolve(dir);
+  if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error(`not a folder: ${dir}`);
+  const ignore = globs.map(globToRegExp);
+  const pages = walk(root)
+    .filter((f) => /\.html?$/i.test(f) && !ignore.some((re) => re.test(f)))
+    .sort();
+  if (!pages.length) throw new Error(`no HTML files found in ${dir} (point onebar at the built site, e.g. dist/ or _site/)`);
+  return { root, pages };
 }
 
 /** Weigh every HTML page under `dir`. */
 export async function weighDir(dir, options = {}) {
   const opts = { ...DEFAULT_OPTIONS, ...options };
-  const root = path.resolve(dir);
-  if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error(`not a folder: ${dir}`);
-  const ignore = opts.ignore.map(globToRegExp);
-  const pages = walk(root)
-    .filter((f) => /\.html?$/i.test(f) && !ignore.some((re) => re.test(f)))
-    .sort();
-  if (!pages.length) throw new Error(`no HTML files found in ${dir} (point onebar at the built site, e.g. dist/ or _site/)`);
+  const { root, pages } = listPages(dir, opts.ignore);
 
   const cache = new Map();
   const load = (abs) => {
@@ -715,9 +761,83 @@ export async function weighUrl(pageUrl, options = {}) {
   return { pages: [page], pass: page.pass };
 }
 
+// ---------------------------------------------------------------- weighing in a browser
+
+/** Open every page of a folder, or one live page, in a real browser and count what it fetches. */
+export async function weighInBrowser(target, options = {}) {
+  const opts = { ...DEFAULT_OPTIONS, ...options };
+  const { openPages } = await import('./browser.mjs');
+  const isUrl = /^https?:\/\//i.test(target);
+  const { root, pages } = isUrl ? { root: null, pages: [target] } : listPages(target, opts.ignore);
+  const weighed = await openPages({ root, pages, phone: PHONE, timeout: opts.timeout, pack: (buf, name) => packed(buf, name, opts.encoding) });
+  const report = { pages: weighed.map(({ outside, ...page }) => {
+    for (const { url, via } of isUrl ? [] : outside) page.problems.push({ type: 'external', detail: `${url} (asked for by ${via}) goes to another server` });
+    return settle(page, opts);
+  }) };
+  report.pass = report.pages.every((p) => p.pass);
+  return report;
+}
+
+// ---------------------------------------------------------------- what changed since last time
+
+/** Put next to every page what it gained and lost since an earlier report. */
+export function compareReports(report, before) {
+  const old = new Map(before.pages.map((p) => [p.page, p]));
+  for (const page of report.pages) {
+    const was = old.get(page.page);
+    old.delete(page.page);
+    if (!was) { page.change = { isNew: true }; continue; }
+    const had = new Map(was.files.map((f) => [f.path, f.bytes]));
+    const files = [];
+    for (const f of page.files) {
+      const b = had.get(f.path);
+      had.delete(f.path);
+      if (b !== f.bytes) files.push({ path: f.path, bytes: f.bytes - (b ?? 0), ...(b === undefined ? { is: 'new' } : {}) });
+    }
+    for (const [name, bytes] of had) files.push({ path: name, bytes: -bytes, is: 'gone' });
+    files.sort((a, b) => Math.abs(b.bytes) - Math.abs(a.bytes));
+    page.change = { bytes: page.bytes - was.bytes, requests: page.requests - was.requests, files };
+  }
+  report.gone = [...old.keys()];
+  return report;
+}
+
+const signed = (bytes) => `${bytes < 0 ? '-' : '+'}${formatSize(Math.abs(bytes))}`;
+
+function changeText(change) {
+  if (change.isNew) return 'a new page since last time';
+  if (!change.bytes && !change.requests && !change.files.length) return 'the same as last time';
+  const shown = change.files.slice(0, 3).map((f) => `${f.path} ${signed(f.bytes)}${f.is ? ` (${f.is})` : ''}`);
+  if (change.files.length > shown.length) shown.push(`${change.files.length - shown.length} more`);
+  const requests = change.requests ? ` and ${change.requests > 0 ? '+' : ''}${change.requests} req` : '';
+  return `${signed(change.bytes)}${requests} since last time${shown.length ? `: ${shown.join(', ')}` : ''}`;
+}
+
 // ---------------------------------------------------------------- scorecard
 
 export const VERSION = '0.1.0';
+
+/** Which limits these are and who set them, for the first line of a scorecard. */
+function limitsText(options) {
+  const which = options.bars == null ? 'own limits' : options.from === 'default' ? `${barsText(options.bars)} (default, nobody chose)` : barsText(options.bars);
+  return `${which} · budget ${formatSize(options.budget)} per page · ${options.maxRequests} requests`;
+}
+
+/** The weight ranges as a table, for `onebar ranges`. */
+export function renderRanges() {
+  // Download time alone, at the 1.6 Mbit/s that browser tools call slow 4G.
+  const seconds = (bytes) => `${((bytes * 8) / 1_600_000).toFixed(1)} s`;
+  const row = (a, b, c, d, e) => `${a.padEnd(8)}${b.padStart(9)}${c.padStart(10)}${d.padStart(10)}   ${e}`;
+  return [
+    row('range', 'per page', 'requests', 'slow 4G', 'for'),
+    ...RANGES.map((r) => row(barsText(r.bars), formatSize(r.budget), String(r.maxRequests), seconds(r.budget), `${r.about}${r.bars === 1 ? ' (default)' : ''}`)),
+    '',
+    'slow 4G is the download alone at 1.6 Mbit/s, without the time to connect.',
+    'Pick a range with --bars <n> or "bars" in onebar.json, or give any number of your',
+    'own: --budget 450kb, "budget": "450kb". The request limit follows the weight unless',
+    'you set it.',
+  ].join('\n');
+}
 
 export function renderScorecard(report, { verbose = false, color = false, options = DEFAULT_OPTIONS } = {}) {
   const paint = (code, s) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -726,7 +846,8 @@ export function renderScorecard(report, { verbose = false, color = false, option
   const dim = (s) => paint('2', s);
   const bold = (s) => paint('1', s);
   const lines = [];
-  lines.push(`${bold('onebar')} ${dim(`· budget ${formatSize(options.budget)} per page · ${options.maxRequests} requests · text as ${options.encoding}`)}`);
+  const how = report.mode === 'browser' ? 'opened in a browser' : `text as ${options.encoding}`;
+  lines.push(`${bold('onebar')} ${dim(`· ${limitsText(options)} · ${how}`)}`);
   lines.push('');
   const width = Math.min(48, Math.max(...report.pages.map((p) => p.page.length)));
   const CELLS = 20;
@@ -749,10 +870,13 @@ export function renderScorecard(report, { verbose = false, color = false, option
       const serious = !isWarning(x, options.external);
       lines.push(`        ${serious ? red('x') : dim('!')} ${x.detail}`);
     }
+    if (p.fits !== undefined) lines.push(dim(`        fits: ${p.fits === null ? 'no range; it would need its own number' : `${barsText(p.fits)} (${formatSize(rangeOf(p.fits).budget)}, ${rangeOf(p.fits).maxRequests} requests)`}, if whoever owns the limit wants that`));
+    if (p.change) lines.push(dim(`        ${changeText(p.change)}`));
     if (verbose && p.deferred.length) {
       for (const d of p.deferred) lines.push(dim(`          deferred, not counted: ${d.path}${d.bytes == null ? '' : ` (${formatSize(d.bytes)})`}`));
     }
   }
+  for (const name of report.gone || []) lines.push(dim(`        ${name} was here last time and is gone`));
   lines.push('');
   const total = report.pages.length;
   const failed = report.pages.filter((p) => !p.pass).length;
@@ -764,18 +888,26 @@ export function renderScorecard(report, { verbose = false, color = false, option
 // ---------------------------------------------------------------- command line
 
 const USAGE = `usage: onebar <folder | url> [options]
+       onebar ranges
 
 Weighs every page of a built site the way a phone on a weak connection
-loads it. Exits 1 when any page is over budget.
+loads it. Exits 1 when any page is over budget. "onebar ranges" prints the
+ranges a limit can be picked from.
 
   <folder>              the built site (dist/, _site/, public/ ...)
   <url>                 or one live page, weighed by what the server sends
 
-  --budget <size>       weight allowed per page            (default 100kb)
-  --requests <n>        requests allowed per page          (default 10)
+  --bars <n>            the range to hold pages to, 1 to 4 (default 1)
+  --budget <size>       or a weight per page of your own, e.g. 450kb
+  --requests <n>        requests allowed per page (default: what goes with
+                        the weight)
+  --browser             open each page in Chrome or Edge and count what it
+                        really fetches, scripts included
   --encoding <how>      how text is served: gzip, br, none (default gzip)
   --external <policy>   requests to other servers: fail, warn (default fail)
   --ignore <glob>       skip pages, e.g. "drafts/**" (repeatable)
+  --save <file>         also write the report to a file, as JSON
+  --compare <file>      show what changed since a saved report
   --verbose             list every file of every page
   --json                print the report as JSON
   --no-color            plain output
@@ -783,50 +915,79 @@ loads it. Exits 1 when any page is over budget.
   -v, --version         version
 
 Settings can also live in onebar.json next to the site or in the current
-folder: { "budget": "100kb", "requests": 10, "ignore": [], "pages": {
-"/gallery.html": { "budget": "250kb" } } }. Flags win over the file.`;
+folder: { "bars": 2, "pages": { "/gallery.html": { "budget": "800kb" } } }.
+It takes bars, budget, requests, encoding, external, ignore and pages.
+Flags win over the file.`;
 
 class UsageError extends Error {}
 
-const CONFIG_KEYS = ['budget', 'requests', 'encoding', 'external', 'ignore', 'pages'];
-const PAGE_KEYS = ['budget', 'requests'];
+const LIMIT_KEYS = ['bars', 'budget', 'requests'];
+const CONFIG_KEYS = [...LIMIT_KEYS, 'encoding', 'external', 'ignore', 'pages'];
+
+function wholeNumber(value, name) {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  if (!Number.isInteger(n) || n < 0) throw new UsageError(`${name} needs a whole number (got ${JSON.stringify(value)})`);
+  return n;
+}
+
+function barsValue(value, name) {
+  const range = rangeOf(value);
+  if (!range) throw new UsageError(`${name} has to be 1, 2, 3 or 4 (got ${JSON.stringify(value)}); for any other limit set a budget such as 450kb`);
+  return range.bars;
+}
+
+function sizeValue(value, name) {
+  let bytes;
+  try { bytes = parseSize(value); } catch (err) { throw new UsageError(`${name}: ${err.message}`); }
+  return bytes;
+}
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** The limits out of one object of settings, checked, whether for the site or for a page. */
+function readLimits(raw, where) {
+  const out = {};
+  if (raw.bars !== undefined) out.bars = barsValue(raw.bars, `${where}: "bars"`);
+  if (raw.budget !== undefined) out.budget = sizeValue(raw.budget, `${where}: "budget"`);
+  if (raw.requests !== undefined) out.maxRequests = wholeNumber(raw.requests, `${where}: "requests"`);
+  return out;
+}
 
 function readConfig(dirs) {
   for (const dir of dirs) {
     const file = path.join(dir, 'onebar.json');
     if (!fs.existsSync(file)) continue;
     // It is there, so someone set limits in it. Weighing with the defaults instead would
-    // pass or fail pages against limits nobody chose.
+    // pass or fail pages against limits nobody chose. The same goes for a setting that
+    // makes no sense: it is told, never skipped.
     let text;
     try { text = fs.readFileSync(file, 'utf8'); } catch (err) {
       throw new UsageError(`${file}: onebar.json could not be read: ${err.message}`);
     }
     let raw;
-    try { raw = JSON.parse(text); } catch (err) {
+    try { raw = JSON.parse(text.replace(/^\uFEFF/, '')); } catch (err) {
       throw new UsageError(`${file} is not valid JSON: ${err.message}`);
     }
-    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new UsageError(`${file} has to hold one JSON object of settings`);
+    if (!isObject(raw)) throw new UsageError(`${file} has to hold one JSON object of settings`);
     for (const key of Object.keys(raw)) {
       if (!CONFIG_KEYS.includes(key)) throw new UsageError(`${file}: unknown setting "${key}" (the settings are ${CONFIG_KEYS.join(', ')})`);
     }
-    for (const [name, v] of Object.entries(raw.pages && typeof raw.pages === 'object' ? raw.pages : {})) {
-      for (const key of Object.keys(v && typeof v === 'object' ? v : {})) {
-        if (!PAGE_KEYS.includes(key)) throw new UsageError(`${file}: unknown setting "${key}" for page ${name} (a page can set ${PAGE_KEYS.join(', ')})`);
-      }
+    const out = readLimits(raw, file);
+    if (raw.encoding !== undefined) out.encoding = raw.encoding;
+    if (raw.external !== undefined) out.external = raw.external;
+    if (raw.ignore !== undefined) {
+      if (!Array.isArray(raw.ignore) || raw.ignore.some((g) => typeof g !== 'string')) throw new UsageError(`${file}: "ignore" has to be a list of patterns, such as ["drafts/**"]`);
+      out.ignore = raw.ignore;
     }
-    const out = {};
-    if (raw.budget != null) out.budget = parseSize(raw.budget);
-    if (raw.requests != null) out.maxRequests = Number(raw.requests);
-    if (raw.encoding != null) out.encoding = raw.encoding;
-    if (raw.external != null) out.external = raw.external;
-    if (Array.isArray(raw.ignore)) out.ignore = raw.ignore;
-    if (raw.pages && typeof raw.pages === 'object') {
+    if (raw.pages !== undefined) {
+      if (!isObject(raw.pages)) throw new UsageError(`${file}: "pages" has to be an object, such as { "/gallery.html": { "budget": "800kb" } }`);
       out.overrides = {};
-      for (const [page, v] of Object.entries(raw.pages)) {
-        out.overrides[page.startsWith('/') || /^https?:/.test(page) ? page : `/${page}`] = {
-          ...(v.budget != null ? { budget: parseSize(v.budget) } : {}),
-          ...(v.requests != null ? { maxRequests: Number(v.requests) } : {}),
-        };
+      for (const [name, own] of Object.entries(raw.pages)) {
+        if (!isObject(own)) throw new UsageError(`${file}: page ${name} has to be an object of limits, such as { "budget": "800kb" }`);
+        for (const key of Object.keys(own)) {
+          if (!LIMIT_KEYS.includes(key)) throw new UsageError(`${file}: unknown setting "${key}" for page ${name} (a page can set ${LIMIT_KEYS.join(', ')})`);
+        }
+        out.overrides[name.startsWith('/') || /^https?:/.test(name) ? name : `/${name}`] = readLimits(own, `${file}: page ${name}`);
       }
     }
     return out;
@@ -834,12 +995,29 @@ function readConfig(dirs) {
   return {};
 }
 
+/**
+ * One set of limits from the flags and the file. Whoever names a range gets all of it;
+ * a number of their own wins over the range; a request limit nobody set follows the
+ * weight. A range or a weight given as a flag starts afresh, so a request limit in the
+ * file that was meant for another weight does not linger.
+ */
+export function resolveLimits(flags, file) {
+  const has = (o) => o.bars != null || o.budget != null || o.maxRequests != null;
+  const from = has(flags) ? 'command line' : has(file) ? 'onebar.json' : 'default';
+  const range = rangeOf(flags.bars ?? (flags.budget == null ? file.bars : null) ?? 0);
+  const budget = flags.budget ?? (flags.bars == null ? file.budget : null) ?? range?.budget ?? DEFAULT_OPTIONS.budget;
+  const chosen = flags.maxRequests ?? (flags.bars == null && flags.budget == null ? file.maxRequests : null);
+  const maxRequests = chosen ?? range?.maxRequests ?? requestsFor(budget);
+  const exact = RANGES.find((r) => r.budget === budget && r.maxRequests === maxRequests);
+  return { bars: exact ? exact.bars : null, budget, maxRequests, requestsChosen: chosen != null, from };
+}
+
 function parseArgs(argv) {
   const flags = { ignore: [] };
   let target = null;
   const args = [];
   for (const a of argv) {
-    const eq = /^(--[a-z-]+)=(.*)$/.exec(a);
+    const eq = /^(--[a-z-]+)=(.*)$/s.exec(a);
     if (eq) args.push(eq[1], eq[2]); else args.push(a);
   }
   for (let i = 0; i < args.length; i++) {
@@ -853,16 +1031,15 @@ function parseArgs(argv) {
     else if (a === '--json') flags.json = true;
     else if (a === '--verbose') flags.verbose = true;
     else if (a === '--no-color') flags.noColor = true;
-    else if (a === '--budget') flags.budget = parseSize(value());
-    else if (a === '--requests') {
-      const n = Number(value());
-      if (!Number.isInteger(n) || n < 0) throw new UsageError('--requests needs a whole number');
-      flags.maxRequests = n;
-    } else if (a === '--encoding') {
-      flags.encoding = value();
-    } else if (a === '--external') {
-      flags.external = value();
-    } else if (a === '--ignore') flags.ignore.push(value());
+    else if (a === '--bars') flags.bars = barsValue(value(), '--bars');
+    else if (a === '--budget') flags.budget = sizeValue(value(), '--budget');
+    else if (a === '--requests') flags.maxRequests = wholeNumber(value(), '--requests');
+    else if (a === '--browser') flags.browser = true;
+    else if (a === '--encoding') flags.encoding = value();
+    else if (a === '--external') flags.external = value();
+    else if (a === '--save') flags.save = value();
+    else if (a === '--compare') flags.compare = value();
+    else if (a === '--ignore') flags.ignore.push(value());
     else if (a.startsWith('-')) throw new UsageError(`unknown option ${a}`);
     else if (target === null) target = a;
     else throw new UsageError(`one folder or URL at a time (got "${target}" and "${a}")`);
@@ -870,29 +1047,51 @@ function parseArgs(argv) {
   return { flags, target };
 }
 
+/** An earlier report to compare with. It has to be of the same kind of weighing. */
+function readReport(file, mode, encoding) {
+  let before;
+  try { before = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (err) {
+    throw new UsageError(`--compare: ${file} could not be read: ${err.message}`);
+  }
+  if (before?.tool !== 'onebar' || !Array.isArray(before.pages)) throw new UsageError(`--compare: ${file} is not a report saved by onebar`);
+  if (before.mode !== mode || before.options?.encoding !== encoding) {
+    throw new UsageError(`--compare: ${file} was weighed another way (${before.mode}, ${before.options?.encoding}; this is ${mode}, ${encoding}), so the numbers can't be compared`);
+  }
+  return before;
+}
+
 export async function main(argv = process.argv.slice(2)) {
-  let parsed;
   try {
-    parsed = parseArgs(argv);
-    const { flags, target } = parsed;
+    const { flags, target } = parseArgs(argv);
     if (flags.help) { console.log(USAGE); return 0; }
     if (flags.version) { console.log(VERSION); return 0; }
     if (!target) throw new UsageError('nothing to weigh');
+    // A folder that happens to be called "ranges" can still be weighed as ./ranges.
+    if (target === 'ranges') { console.log(renderRanges()); return 0; }
     const isUrl = /^https?:\/\//i.test(target);
     const config = readConfig(isUrl ? [process.cwd()] : [path.resolve(target), process.cwd()]);
-    const { ignore, help, version, json, verbose, noColor, ...direct } = flags;
-    const options = { ...DEFAULT_OPTIONS, ...config, ...direct };
-    options.ignore = [...(config.ignore || []), ...ignore];
+    const options = {
+      ...DEFAULT_OPTIONS,
+      ...config,
+      ...resolveLimits(flags, config),
+      encoding: flags.encoding ?? config.encoding ?? DEFAULT_OPTIONS.encoding,
+      external: flags.external ?? config.external ?? DEFAULT_OPTIONS.external,
+      ignore: [...(config.ignore || []), ...flags.ignore],
+    };
     if (!['gzip', 'br', 'none'].includes(options.encoding)) throw new UsageError(`encoding must be gzip, br or none (got "${options.encoding}")`);
     if (!['fail', 'warn'].includes(options.external)) throw new UsageError(`external must be fail or warn (got "${options.external}")`);
-    if (!Number.isFinite(options.maxRequests)) throw new UsageError('requests must be a number');
-    const report = isUrl ? await weighUrl(target, options) : await weighDir(target, options);
-    if (json) {
-      const { budget, maxRequests, encoding, external } = options;
-      console.log(JSON.stringify({ tool: 'onebar', version: VERSION, options: { budget, maxRequests, encoding, external }, ...report }, null, 2));
-    } else {
-      const color = !noColor && !process.env.NO_COLOR && Boolean(process.stdout.isTTY);
-      console.log(renderScorecard(report, { verbose, color, options }));
+    const mode = flags.browser ? 'browser' : isUrl ? 'url' : 'files';
+    const before = flags.compare === undefined ? null : readReport(flags.compare, mode, options.encoding);
+    const weigh = { browser: weighInBrowser, url: weighUrl, files: weighDir }[mode];
+    const report = { mode, ...await weigh(target, options) };
+    if (before) compareReports(report, before);
+    const { bars, budget, maxRequests, from, encoding, external } = options;
+    const json = JSON.stringify({ tool: 'onebar', version: VERSION, options: { bars, budget, maxRequests, from, encoding, external }, ...report }, null, 2);
+    if (flags.save !== undefined) fs.writeFileSync(flags.save, `${json}\n`);
+    if (flags.json) console.log(json);
+    else {
+      const color = !flags.noColor && !process.env.NO_COLOR && Boolean(process.stdout.isTTY);
+      console.log(renderScorecard(report, { verbose: flags.verbose, color, options }));
     }
     return report.pass ? 0 : 1;
   } catch (err) {

@@ -89,6 +89,15 @@ fn median(mut v: Vec<u64>) -> u64 {
 
 fn weigh(a: &Args) -> Result<bool, String> {
     let (budget, timing) = args::resolve(a, &read_config()?)?;
+    // Read it before weighing: a wrong file should not cost a minute first, and the same
+    // file may be written again at the end.
+    let before = match &a.compare {
+        Some(file) => {
+            let text = std::fs::read_to_string(file).map_err(|e| format!("--compare: could not read {}: {e}", file.display()))?;
+            Some(budget::read_report(&text, sys::MEMORY_SOURCE).map_err(|e| format!("--compare: {}: {e}", file.display()))?)
+        }
+        None => None,
+    };
     let mut m = Measurement { file_bytes: shipped_size(a)?, exact: true, ..Default::default() };
     let mut notes = Vec::new();
 
@@ -98,11 +107,15 @@ fn weigh(a: &Args) -> Result<bool, String> {
 
     let verdicts = budget::judge(&m, &budget);
     let skipped = not_checked(a, &timing, &m, &budget);
+    let json = report::json(&m, &verdicts, &skipped, &budget, &notes, sys::MEMORY_SOURCE, sys::cpu_source());
+    if let Some(file) = &a.save {
+        std::fs::write(file, format!("{json}\n")).map_err(|e| format!("--save: could not write {}: {e}", file.display()))?;
+    }
     if a.json {
-        println!("{}", report::json(&m, &verdicts, &skipped, &budget, &notes, sys::MEMORY_SOURCE, sys::cpu_source()));
+        println!("{json}");
     } else {
         let color = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
-        println!("{}", report::text(&verdicts, &skipped, &m, &budget, &notes, color));
+        println!("{}", report::text(&verdicts, &skipped, &m, &budget, &notes, before.as_ref(), color));
     }
     Ok(verdicts.iter().all(|v| v.pass))
 }
@@ -208,7 +221,9 @@ impl Run<'_> {
             return Err(match (self.a.pid, exit, self.in_task) {
                 (_, _, true) => "the app exited while the task was running. A task has to leave the app open, so that what it kept can be weighed".to_string(),
                 (Some(pid), _, _) => format!("no running process has the id {pid}"),
-                (None, Some(status), _) => format!("the app exited ({status}) after {after:.1} s, before it could be weighed. A scale needs it to keep running: start it the way a user would, or pass what it needs after --"),
+                (None, Some(status), _) => {
+                    format!("the app exited ({status}) after {after:.1} s, before it could be weighed. A scale needs it to keep running: start it the way a user would, or pass what it needs after --")
+                }
                 (None, None, _) => format!("the app was gone after {after:.1} s, before it could be weighed"),
             });
         }

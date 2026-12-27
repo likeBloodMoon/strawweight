@@ -253,7 +253,7 @@ fn a_roomier_class_lets_a_bigger_app_pass() {
     assert!(out.contains("\"class\": \"document\""), "{out}");
     let (code, _, err) = weigh(&["--class", "heavyweight"], &["hog", "1"]);
     assert_eq!(code, 2);
-    assert!(err.contains("utility, document, media"), "{err}");
+    assert!(err.contains("utility, document, media, studio"), "{err}");
 }
 
 #[test]
@@ -290,9 +290,7 @@ fn the_classes_command_prints_the_table() {
 }
 
 fn running(needle: &str) -> bool {
-    std::fs::read_dir("/proc").unwrap().flatten().any(|e| {
-        std::fs::read(e.path().join("cmdline")).map(|c| String::from_utf8_lossy(&c).replace('\0', " ").contains(needle)).unwrap_or(false)
-    })
+    std::fs::read_dir("/proc").unwrap().flatten().any(|e| std::fs::read(e.path().join("cmdline")).map(|c| String::from_utf8_lossy(&c).replace('\0', " ").contains(needle)).unwrap_or(false))
 }
 
 #[test]
@@ -363,4 +361,40 @@ fn readings_that_were_not_taken_are_named_with_the_reason() {
     let text = scale(&["weigh", h, "--file-only"]);
     let text = String::from_utf8_lossy(&text.stdout).into_owned();
     assert!(text.contains("not checked: memory, peak, kept, idle CPU, freeze, startup"), "{text}");
+}
+
+#[test]
+fn a_saved_result_can_be_compared_with() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("compare");
+    std::fs::create_dir_all(&dir).unwrap();
+    let saved = dir.join("last.json");
+    let saved = saved.to_str().unwrap();
+    let (code, _, err) = weigh(&["--save", saved], &["hog", "2"]);
+    assert_eq!(code, 0, "{err}");
+    let run = |file: &str, mb: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_onemeg"))
+            .args(["weigh", helper().to_str().unwrap(), "--settle", "0.6", "--settle-max", "0.6", "--sample", "1", "--compare", file, "--", "hog", mb])
+            .output()
+            .unwrap();
+        (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned())
+    };
+    let (code, text, _) = run(saved, "6");
+    assert_eq!(code, Some(0), "{text}");
+    let line = |name: &str| text.lines().find(|l| l.contains(name)).unwrap().to_string();
+    assert!(line("file").ends_with("same"), "{text}");
+    let gained = line("memory").rsplit('+').next().unwrap().to_string();
+    assert!(gained.starts_with("3.9") || gained.starts_with("4.0"), "{text}");
+    let (code, _, err) = run("/no/such/file", "1");
+    assert!(code == Some(2) && err.contains("--compare"), "{err}");
+}
+
+#[test]
+fn settings_that_cannot_work_are_errors_not_crashes() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("bad-settings");
+    std::fs::create_dir_all(&dir).unwrap();
+    for json in [r#"{ "settle": -1 }"#, r#"{ "sample": 0 }"#, r#"{ "class": "utility" } more"#, r#"{ "maxCpu": "nan" }"#] {
+        std::fs::write(dir.join("onemeg.json"), json).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_onemeg")).args(["weigh", "/bin/sleep", "--", "5"]).current_dir(&dir).output().unwrap();
+        assert_eq!(out.status.code(), Some(2), "{json}: {}", String::from_utf8_lossy(&out.stderr));
+    }
 }
