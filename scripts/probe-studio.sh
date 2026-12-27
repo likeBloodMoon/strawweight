@@ -13,7 +13,7 @@ let s="<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 4000 4000\">";let
 for(let i=0;i<5000;i++)s+=`<path d="M${r()} ${r()}C${r()} ${r()} ${r()} ${r()} ${r()} ${r()}" fill="none" stroke="#${(r()*4095%4096|0).toString(16).padStart(3,"0")}" stroke-width="3"/>`;
 fs.writeFileSync(d+"/drawing.svg",s+"</svg>");' "$tmp/load"
 win() { cygpath -w "$1"; }
-for p in audacity reaper paint.net inkscape gimp krita sublimetext4; do
+for p in audacity inkscape; do
   timeout 600 choco install $p -y --no-progress > "$tmp/$p.log" 2>&1; echo "choco $p: $?"; grep -iE "^ ?$p v" "$tmp/$p.log" | head -1
 done
 find_exe() { find "/c/Program Files" "/c/Program Files (x86)" "$LOCALAPPDATA" -maxdepth 5 -iname "$1" 2>/dev/null | head -1; }
@@ -36,11 +36,14 @@ run() { # name exe-pattern doc
   w "$1" rest2 "$exe" "$ship"
   w "$1" work "$exe" "$ship" "$(win "$tmp/load/$3")"
 }
+mkdir -p "$APPDATA/audacity" "$APPDATA/inkscape"
+printf 'NewPrefsInitialized=1\n[GUI]\nShowSplashScreen=0\n[Update]\nUpdateNoticeShown=1\nDefaultUpdatesChecking=0\n' > "$APPDATA/audacity/audacity.cfg"
+cat > "$APPDATA/inkscape/preferences.xml" <<'X'
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<inkscape version="1" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
+  <group id="options"><group id="boot" enabled="0" /></group>
+</inkscape>
+X
 run audacity Audacity.exe sound.wav
-run reaper reaper.exe sound.wav
-run paintnet paintdotnet.exe photo.bmp
 run inkscape inkscape.exe drawing.svg
-run gimp 'gimp-[0-9]*.exe' photo.bmp
-run krita krita.exe photo.bmp
-run sublime sublime_text.exe big.txt
 exit 0
