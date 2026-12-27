@@ -1,0 +1,16 @@
+name: probe
+on:
+  push:
+    branches: [studio-probe]
+jobs:
+  studio:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo build --release --manifest-path skills/onemeg/scale/Cargo.toml
+      - shell: bash
+        run: bash scripts/probe-studio.sh
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with: { name: probe, path: probe }
