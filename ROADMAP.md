@@ -6,24 +6,26 @@
 - onemeg skill, app scale (Windows and Linux), example app.
 - onemeg weighs an app at work: a task, then peak memory, memory kept and
   the longest freeze.
-- Weight classes (utility, document, media), set from lean classic programs
-  weighed in CI.
+- **You pick the limit.** Both skills ask before they build. onebar has four
+  ranges, from 100 kB to 2.5 MB a page, and onemeg four weight classes, set
+  from programs weighed in CI. Any number of your own works, and the limits
+  that belong to it move with it.
+- When something is over, the scorecard says which range would hold it.
+- Browser mode for onebar: pages opened in Chrome or Edge, so what scripts
+  load is weighed too.
+- `--save` and `--compare` on both scales show what grew since last time.
 - Two example apps weighed at work in CI: Jot (utility class) and Scroll,
   a viewer that opens a 1 GB file in a couple of megabytes (document class).
 - Idle CPU on Windows read from the processor's cycle counter.
 - Both scales say what they did not check: onemeg lists every limit nothing
   was held against, onebar warns when a page's scripts load more at run
-  time.
+  time and it was only reading the files.
 - CI on Linux and Windows.
 
 ## 0.2 — proof
 
 The claims need public numbers behind them.
 
-- **Browser mode for onebar.** Weigh a page with a real headless browser,
-  which sees what JavaScript loads at run time. Reading files can only warn
-  about that weight; this measures it. The biggest gap in what the scales
-  see today.
 - **More baselines.** Electron, a WebView2 shell and Windows Forms are
   weighed in CI now. Next: Tauri, Qt, Flutter, WPF and a self-contained
   .NET build, each as an empty window.
@@ -31,11 +33,13 @@ The claims need public numbers behind them.
   draws, with its task and scorecard. Jot covers the utility class and
   Scroll the document class.
 - **More of the old guard at work.** Kept and freeze readings for more
-  document programs and for the media class, which has none yet.
+  document programs and for the media and studio classes, which have none
+  yet.
 - **With and without.** The same prompt given to an agent with and without
   each skill, both results weighed, both scorecards published. Done once
   for onebar ([a café website](comparisons/onebar-cafe/README.md)); onemeg
-  is next, and both want more than one run.
+  is next, and both want more than one run. The same goes for the question
+  the skills now ask: whether agents ask it well, and only when they should.
 - **First release.** The release workflow is in place: tagging `v0.1.0`
   attaches the onemeg scale for Windows and Linux, so it can be used
   without a Rust toolchain.

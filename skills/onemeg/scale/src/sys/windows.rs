@@ -108,7 +108,7 @@ fn table() -> io::Result<Vec<Row>> {
             continue;
         }
         if status < 0 {
-            return Err(io::Error::new(io::ErrorKind::Other, format!("the system would not list processes (status {status:#x})")));
+            return Err(io::Error::other(format!("the system would not list processes (status {status:#x})")));
         }
         break;
     }
@@ -172,7 +172,7 @@ fn table() -> io::Result<Vec<Row>> {
     // If this program cannot find itself, the table was not read the way it is laid out,
     // and every number in it would be wrong.
     if !rows.iter().any(|r| r.pid == std::process::id()) {
-        return Err(io::Error::new(io::ErrorKind::Other, "the process list could not be read on this version of Windows"));
+        return Err(io::Error::other("the process list could not be read on this version of Windows"));
     }
     Ok(rows)
 }

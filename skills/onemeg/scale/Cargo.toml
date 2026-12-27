@@ -2,7 +2,7 @@
 name = "onemeg"
 version = "0.1.0"
 edition = "2021"
-description = "A scale for desktop apps: file size, idle memory, idle CPU. Fails when the app is over budget."
+description = "A scale for desktop apps: file size, memory at rest and at work, idle CPU, startup and freezes. Fails when the app is over the limits you picked."
 license = "MIT"
 repository = "https://github.com/likeBloodMoon/strawweight"
 publish = false

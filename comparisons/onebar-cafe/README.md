@@ -79,8 +79,9 @@ in the change that added this page.
   opens, because a lazy picture that is on or near the screen is loaded
   straight away. The page is still under 100 kB, but it is over the limit
   of 10 requests, and the scale passed it. The agent with the skill found
-  this itself, measured it in a browser and reported it. Not fixed: it
-  needs the browser mode on the [roadmap](../../ROADMAP.md).
+  this itself, measured it in a browser and reported it. The scale could
+  not see it at the time. It has since been given a `--browser` mode that
+  does.
 - **A form that sends was taken for a script that loads.** The site built
   without the skill posts its contact form with `fetch`, and the new
   warning about scripts that load more fired on all four pages. A `fetch`

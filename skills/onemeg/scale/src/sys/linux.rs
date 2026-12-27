@@ -26,13 +26,7 @@ pub struct Launched {
 
 /// Start the app in a process group of its own so its whole family can be found later.
 pub fn launch(app: &Path, args: &[String]) -> io::Result<Launched> {
-    let child = Command::new(app)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()?;
+    let child = Command::new(app).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn()?;
     let group = child.id();
     Ok(Launched { child, group, startup: None, startup_gave_up: false })
 }
@@ -75,11 +69,7 @@ pub fn procs() -> io::Result<Vec<Proc>> {
 }
 
 fn kb_field(text: &str, key: &str) -> Option<u64> {
-    text.lines()
-        .find(|l| l.starts_with(key))
-        .and_then(|l| l[key.len()..].split_whitespace().next())
-        .and_then(|n| n.parse::<u64>().ok())
-        .map(|kb| kb * 1024)
+    text.lines().find(|l| l.starts_with(key)).and_then(|l| l[key.len()..].split_whitespace().next()).and_then(|n| n.parse::<u64>().ok()).map(|kb| kb * 1024)
 }
 
 fn stat(pid: u32) -> Option<Stat> {

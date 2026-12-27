@@ -1,6 +1,6 @@
 ---
 name: onemeg
-description: Build desktop apps the way programs were built when memory was scarce, small at rest, small at work, and never frozen. Sets a hard budget by weight class (a utility ships under 1 MB and idles under 10 MB) and weighs the built app with a bundled native scale that starts it, runs a task that makes it work, and measures file size, memory at rest, peak memory, memory it fails to give back, idle CPU, startup time and how long its window stopped answering, across its whole process tree. Fails when anything is over. Use when building or reviewing a desktop app, tray tool, editor, viewer or utility, mainly for Windows, where size, memory use, smoothness or startup speed matter, when the user asks for a tiny, lightweight, fast, low-memory or old-school efficient app, or when they mention onemeg, a memory budget or a weight class.
+description: Build desktop apps the way programs were built when memory was scarce, small at rest, small at work, and never frozen, to limits the user picks. Asks for a weight class (from a 1 MB utility to a large studio editor) or the user's own numbers before building, then weighs the built app with a bundled native scale - file size, memory at rest, peak, memory it fails to give back, idle CPU, startup and window freezes, across its whole process tree - and fails when anything is over. Use when building or reviewing a desktop app, tray tool, editor, viewer or utility, mainly for Windows, where size, memory use, smoothness or startup speed matter, when the user asks for a tiny, lightweight, fast, low-memory or old-school efficient app, or when they mention onemeg, a memory budget or a weight class.
 license: MIT
 ---
 
@@ -9,16 +9,18 @@ license: MIT
 Programs used to run in a few megabytes because they had to. Every byte was
 planned, memory was handed back the moment a document closed, and the
 window always answered. Nothing about that stopped working. This skill
-gives you the budget those programs lived on and a scale that proves
-whether you met it.
+gives you the method, a limit and a scale that proves whether you met it.
 
-**The budget is a weight class.** The human picks the one that fits the app:
+**The limits are the human's.** They pick the weight class that fits the app,
+or give numbers of their own:
 
 | Class | For | Ships at | At rest | Peak | Kept | Startup |
 |---|---|---|---|---|---|---|
 | **utility** (default) | tray tools, scratchpads, single-purpose windows | 1 MB | 10 MB | 20 MB | 1 MB | 300 ms |
 | **document** | editors, viewers, file managers, search tools | 32 MB | 25 MB | 64 MB | 4 MB | 600 ms |
 | **media** | picture, audio and video programs | 96 MB | 25 MB | 150 MB | 8 MB | 600 ms |
+| **studio** | large editors: drawing, sound, 3D, code | 750 MB | 300 MB | 750 MB | 32 MB | 1000 ms |
+| **their own** | anything else | any | any | follows | any | any |
 
 In every class: idle CPU under 0.5 % of one core, no freeze over 100 ms.
 
@@ -29,9 +31,8 @@ In every class: idle CPU under 0.5 % of one core, no freeze over 100 ms.
   document and the memory comes back.
 - **Freeze:** the longest its window went without answering.
 
-The limits come from weighing lean classic programs in this project's CI
-(`references/classes.md`). The human sets the class and any single limit in
-`onemeg.json`. You can't change them.
+The class limits come from weighing real programs in this project's CI
+(`references/classes.md`).
 
 **The scale:** a small native program in `scale/` inside this skill's folder.
 Build it once:
@@ -50,6 +51,8 @@ onemeg weigh app.exe --class document        # judge against another class
 onemeg weigh app.exe --ship dist\            # the app ships as a folder
 onemeg weigh app.exe --file-only             # no display available: size only
 onemeg weigh app.exe -- --flag-for-the-app   # arguments after -- go to the app
+onemeg weigh app.exe --save last.json        # keep the result, and next time
+onemeg weigh app.exe --compare last.json     # see what each reading gained
 onemeg classes                               # the table above
 ```
 
@@ -61,20 +64,59 @@ releases for a prebuilt scale (`onemeg-windows-x64.exe`,
 `onemeg-linux-x64`). If there is none, `references/measuring.md` shows how
 to take the same numbers by hand on Windows and Linux.
 
+## Ask for the limits first
+
+Settle this before you design anything. It decides the toolkit, and a
+toolkit is the one thing you can't change later.
+
+1. **Is it already decided?** An `onemeg.json` in the project holds the
+   limits. So does the request itself, if it names a class or a number
+   ("under 50 MB of memory"). Then don't ask. Say what you are working to,
+   and if it was only in the request, write it down as in step 3.
+2. **If not, ask one question.** Use your question tool if you have one.
+   Offer the classes that suit this app, put the one you would pick first
+   and say why, and say that numbers of their own are fine. Put it in terms
+   of what they get, for example:
+
+   > How big may this app get?
+   > - **Document class** (I'd pick this, it opens large files): up to
+   >   32 MB to download and 25 MB of memory
+   > - **Utility class**: 1 MB to download, 10 MB of memory. It would have
+   >   to do without previews
+   > - **Studio class**: 750 MB and 300 MB, room for a heavy toolkit
+   > - Or give me your own limit, for example "at most 100 MB of memory"
+
+   Recommend what fits the app, not the smallest class. If a class rules
+   something out that they asked for, such as a browser-based window, say
+   so in the question.
+3. **Write the answer to `onemeg.json`** in the project folder:
+
+   ```json
+   { "class": "document" }
+   ```
+
+   Their own numbers go beside the class that comes closest and win over it:
+   `{ "class": "document", "maxMemory": "100mb" }`. The peak limit rises with
+   the memory unless they set it. The other limits stay those of the class,
+   so read them back to the human if one of them will be in the way. If
+   they named a span, the upper number is the limit.
+4. **Nobody there to ask?** Work to the smallest class that suits the app
+   and say in your report that you chose it. The scorecard says `default,
+   nobody chose` until there is an `onemeg.json`.
+
+From then on the limits change only when they say so.
+
 ## The loop
 
-1. **Read the budget first.** Look for `onemeg.json` in the project. If
-   there is none, the utility class applies. If the app plainly isn't a
-   utility, ask the human which class they want before designing anything.
-   State the class in your plan.
+1. **State the class and any limits of their own in your plan.**
 2. **Spend the budget on paper.** Write down what each part of the app may
    hold at rest and at its busiest, and what happens to that memory when
    the work is undone. `references/discipline.md` is the method. A part
    with no line in that table has nothing to spend.
 3. **Choose the toolkit against the budget, before any code.** This
    decision is most of the result. Read `references/toolkits.md`. Anything
-   that brings a browser engine or a managed runtime is over every class
-   before the first line is written.
+   that brings a browser engine is over the utility, document and media
+   classes before the first line is written.
 4. **Build the smallest thing that shows a window, then weigh it.** That
    number is your floor. If the empty window is already over, change the
    toolkit now, not after the features are in.
@@ -85,7 +127,9 @@ to take the same numbers by hand on Windows and Linux.
    that works. Without a task the scale can only see the app doing nothing.
 6. **Add one feature, build a release build, weigh with the task.** Debug
    builds are much larger and tell you nothing.
-7. **Over? Find what moved.** Compare with the last scorecard and go to the
+7. **Over? Find what moved.** Weigh with `--save` and `--compare` from the
+   start, and each scorecard shows what the last change cost. Under a roomy
+   class that is the only sign an app is growing. Then go to the
    matching part of `references/discipline.md`: peak means the app holds
    more than it shows, kept means something isn't freed or a cache has no
    limit, freeze means slow work on the window's thread. For file size and
@@ -95,7 +139,9 @@ to take the same numbers by hand on Windows and Linux.
 
 ## Rules
 
-- **The budget is the human's.** Never change the class, raise a limit or
+- **A limit is not a target.** In the studio class, an app that needs 40 MB
+  should hold 40 MB.
+- **The limits are the human's.** Never change the class, raise a limit or
   pass a `--max-…` flag to get a pass. If the app can't fit, stop, show the
   scorecard, say what it would have to lose, and ask.
 - **Weigh it at work.** A pass at rest alone is half a result. If you can't
@@ -132,8 +178,9 @@ don't cut the feature quietly. Tell the human:
 
 - what the app weighs and which reading is over,
 - what was added since the last pass,
-- the options: drop it, load it only on demand, move up a class, or set one
-  higher limit in `onemeg.json` on purpose:
+- the options: drop it, load it only on demand, move up a class (the
+  scorecard's `fits:` line names the lightest one that would hold the app as
+  it is), or set one higher limit in `onemeg.json` on purpose:
   `{ "class": "document", "maxPeak": "128mb" }`.
 
 Then do what they choose.

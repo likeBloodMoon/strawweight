@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { readClasses, whole } from './limits.mjs';
 
 const [, , dir, runUrl] = process.argv;
 if (!dir || !runUrl) {
@@ -70,11 +71,9 @@ const maybe = (name) => {
 };
 const cell = (v, f = size) => (v == null ? '' : f(v));
 const ms = (v) => `${v} ms`;
-const limits = {
-  utility: { file: '1 MB', rest: '10 MB', peak: '20 MB', kept: '1 MB', startup: '300 ms' },
-  document: { file: '32 MB', rest: '25 MB', peak: '64 MB', kept: '4 MB', startup: '600 ms' },
-  media: { file: '96 MB', rest: '25 MB', peak: '150 MB', kept: '8 MB', startup: '600 ms' },
-};
+const limits = Object.fromEntries(readClasses().map((c) => [c.name, {
+  file: whole(c.max_file), rest: whole(c.max_memory), peak: whole(c.max_peak), kept: whole(c.max_kept), startup: `${c.max_startup_ms} ms`,
+}]));
 const guard = [
   { key: 'notepad', cls: 'utility', name: 'Notepad, as shipped on that machine' },
   { key: '7zip', cls: 'document', name: '7-Zip File Manager', doc: 'a folder of 5,000 files' },
@@ -83,10 +82,13 @@ const guard = [
   { key: 'paint', cls: 'media', name: 'Paint, as shipped on that machine', doc: 'a 12-megapixel picture' },
   { key: 'jpegview', cls: 'media', name: 'JPEGView', doc: 'a 12-megapixel picture' },
   { key: 'mpchc', cls: 'media', name: 'MPC-HC', doc: '' },
+  { key: 'sublime', cls: 'studio', name: 'Sublime Text', doc: 'a 5 MB text file' },
+  { key: 'krita', cls: 'studio', name: 'Krita', doc: 'a 12-megapixel picture' },
+  { key: 'inkscape', cls: 'studio', name: 'Inkscape', doc: 'a drawing of 5,000 curves' },
 ].map((g) => ({ ...g, rest: maybe(`guard-${g.key}-rest`), work: maybe(`guard-${g.key}-work`), task: maybe(`guard-${g.key}-task`) }));
 
 const guardRows = ['| Program | Ships at | At rest | Holding the document | Peak | Startup | The document |', '|---|---|---|---|---|---|---|'];
-for (const cls of ['utility', 'document', 'media']) {
+for (const cls of Object.keys(limits)) {
   for (const g of guard.filter((x) => x.cls === cls)) {
     const any = g.rest ?? g.work ?? g.task;
     if (!any) {
@@ -108,9 +110,10 @@ const taskRow = (name, what, m) => {
 };
 taskRow('Notepad', 'a 100 KB note pasted in, then deleted', guard.find((g) => g.key === 'notepad').task);
 taskRow('**Jot**, this repo\'s example app', 'the same note, also saved to disk', jotTask);
-taskRows.push('| **utility class limit** | | **10 MB** | **20 MB** | **1 MB** | **100 ms** |');
+const taskLimit = (cls) => taskRows.push(`| **${cls} class limit** | | **${limits[cls].rest}** | **${limits[cls].peak}** | **${limits[cls].kept}** | **100 ms** |`);
+taskLimit('utility');
 taskRow('Notepad++', 'a 5 MB text file opened, then closed', guard.find((g) => g.key === 'notepadpp').task);
-taskRows.push('| **document class limit** | | **25 MB** | **64 MB** | **4 MB** | **100 ms** |');
+taskLimit('document');
 
 let versions = '';
 try {
@@ -122,6 +125,9 @@ try {
     ['SumatraPDF', pick(/sumatrapdf\.portable v([\d.]+)/i)],
     ['JPEGView', pick(/JPEGView_([\d.]+)\.zip/)],
     ['MPC-HC', pick(/MPC-HC\.([\d.]+)\.x64/)],
+    ['Sublime Text', pick(/sublimetext4 v([\d.]+)/i)],
+    ['Krita', pick(/krita v([\d.]+)/i)],
+    ['Inkscape', pick(/inkscape v([\d.]+)/i)],
   ].filter(([, n]) => n).map(([name, n]) => `${name} ${n}`);
   if (list.length) versions = ` Versions weighed: ${list.join(', ')}; all 64-bit.`;
 } catch { /* no version list in this run */ }

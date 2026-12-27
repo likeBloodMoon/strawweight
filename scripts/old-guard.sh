@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Weighs the old guard: programs known for staying small while doing real work.
+# Weighs the old guard, programs known for staying small while doing real work, and a
+# few large editors for the studio class.
 # The weight classes are set from these readings (skills/onemeg/references/classes.md).
 # Runs in CI on Windows. Each program is weighed empty ("rest") and holding a real
 # document ("work"); where its work can be driven without touching its window by hand,
@@ -94,10 +95,32 @@ mpc=${mpc:-missing}
 warm "$mpc"
 weigh mpchc rest media "$mpc" "$(dirname "$mpc")" || true
 
+# --- studio class ----------------------------------------------------------
+# Large editors as people install them. Their first start builds caches and asks
+# questions, so each is started once, for long enough, before it counts.
+mkdir -p "$APPDATA/inkscape"
+cat > "$APPDATA/inkscape/preferences.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<inkscape version="1" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
+  <group id="options"><group id="boot" enabled="0" /></group>
+</inkscape>
+XML
+for package in sublimetext4 krita inkscape; do
+  choco install $package -y --no-progress > "$tmp/choco-$package.log" 2>&1 || tail -5 "$tmp/choco-$package.log"
+done
+large() { # <name> <exe> <folder it ships in> <document>
+  [ -f "$2" ] && "$scale" weigh "$2" --settle 20 --settle-max 60 --sample 1 --max-file 9gb > /dev/null 2>&1
+  weigh "$1" rest studio "$2" "$3" --settle-max 60 || true
+  weigh "$1" work studio "$2" "$3" --settle-max 60 -- "$(win "$load/$4")" || true
+}
+large sublime "/c/Program Files/Sublime Text/sublime_text.exe" "/c/Program Files/Sublime Text" big.txt
+large krita "/c/Program Files/Krita (x64)/bin/krita.exe" "/c/Program Files/Krita (x64)" photo.bmp
+large inkscape "/c/Program Files/Inkscape/bin/inkscape.exe" "/c/Program Files/Inkscape" drawing.svg
+
 # The versions that were weighed, for the table.
 {
   for f in "$tmp"/npp/*.zip "$tmp"/jpegview/*.zip "$tmp"/mpc/*.zip; do [ -f "$f" ] && basename "$f"; done
-  grep -ih 'sumatrapdf.portable v' "$tmp"/choco-*.log 2>/dev/null | sort -u
+  grep -ihE '^ ?(sumatrapdf.portable|sublimetext4|krita|inkscape) v' "$tmp"/choco-*.log 2>/dev/null | sort -u
   "$sevenzip/7z.exe" | head -2 | tail -1
 } > "$root/guard-versions.txt" 2>/dev/null
 cat "$root/guard-versions.txt"

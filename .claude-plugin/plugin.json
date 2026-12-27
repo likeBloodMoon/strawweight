@@ -1,7 +1,7 @@
 {
   "name": "strawweight",
   "version": "0.1.0",
-  "description": "Hard budgets for coding agents, with a scale that fails the build. onebar: web pages under 100 kB. onemeg: desktop apps under 1 MB that idle in a few megabytes.",
+  "description": "Coding agents that ask how heavy the result may be, build to it, and prove it on a scale that fails the build. onebar: websites, from 100 kB a page. onemeg: desktop apps, from 1 MB.",
   "author": { "name": "likeBloodMoon", "url": "https://github.com/likeBloodMoon" },
   "homepage": "https://github.com/likeBloodMoon/strawweight",
   "repository": "https://github.com/likeBloodMoon/strawweight",

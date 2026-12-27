@@ -16,6 +16,11 @@ cargo test --manifest-path skills/onemeg/scale/Cargo.toml  # onemeg scale
 ```
 
 The onemeg tests on Linux need a C compiler (`cc`) for their stand-in apps.
+onebar's browser tests need Chrome, Edge or Chromium and are skipped without
+one, except in CI. `npm test` also checks the documentation: links, version
+numbers, and that every table of limits says what the scales enforce.
+
+CI also runs `cargo fmt --check` and `cargo clippy` on every crate.
 
 ## What makes a good change
 
@@ -28,8 +33,8 @@ The onemeg tests on Linux need a C compiler (`cc`) for their stand-in apps.
   weighed, with the scorecard.
 - **A recipe.** A small, complete app that passes its weight class with a
   task, in a language or style the existing one doesn't cover.
-- **An old-guard reading.** A program known for staying small, added to
-  `scripts/old-guard.sh` with a document and, if its work can be driven
+- **A reading for a class.** A program of that kind, for most classes one
+  known for staying small, added to `scripts/old-guard.sh` with a document and, if its work can be driven
   from a script, a task. The class limits are set from these.
 
 ## Refreshing the README's numbers
@@ -44,8 +49,15 @@ node scripts/update-readme.mjs scorecards https://github.com/likeBloodMoon/straw
 
 ## Dependencies
 
-The scales have none and should stay that way. onebar's scale is one file
-that runs on plain Node. onemeg's scale builds with plain `cargo build`.
+The scales have none and should stay that way. onebar's scale runs on plain
+Node: `weigh.mjs`, and `browser.mjs` for `--browser`, which drives a browser
+that is already installed. onemeg's scale builds with plain `cargo build`.
+
+## Limits
+
+A range or class limit is written once, in `RANGES` in `weigh.mjs` or
+`CLASSES` in `budget.rs`. Change it there and `npm test` names every table
+that has to follow.
 
 ## Skill text
 

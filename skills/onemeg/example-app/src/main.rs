@@ -61,7 +61,20 @@ mod app {
     #[link(name = "user32")]
     extern "system" {
         fn RegisterClassExW(class: *const WndClassExW) -> u16;
-        fn CreateWindowExW(ex_style: u32, class: *const u16, title: *const u16, style: u32, x: i32, y: i32, w: i32, h: i32, parent: Handle, menu: Handle, instance: Handle, param: *mut c_void) -> Handle;
+        fn CreateWindowExW(
+            ex_style: u32,
+            class: *const u16,
+            title: *const u16,
+            style: u32,
+            x: i32,
+            y: i32,
+            w: i32,
+            h: i32,
+            parent: Handle,
+            menu: Handle,
+            instance: Handle,
+            param: *mut c_void,
+        ) -> Handle;
         fn DefWindowProcW(hwnd: Handle, msg: u32, wparam: usize, lparam: isize) -> isize;
         fn DestroyWindow(hwnd: Handle) -> i32;
         fn GetMessageW(msg: *mut Msg, hwnd: Handle, min: u32, max: u32) -> i32;
@@ -85,7 +98,22 @@ mod app {
 
     #[link(name = "gdi32")]
     extern "system" {
-        fn CreateFontW(height: i32, width: i32, escapement: i32, orientation: i32, weight: i32, italic: u32, underline: u32, strike: u32, charset: u32, out_precision: u32, clip_precision: u32, quality: u32, pitch: u32, face: *const u16) -> Handle;
+        fn CreateFontW(
+            height: i32,
+            width: i32,
+            escapement: i32,
+            orientation: i32,
+            weight: i32,
+            italic: u32,
+            underline: u32,
+            strike: u32,
+            charset: u32,
+            out_precision: u32,
+            clip_precision: u32,
+            quality: u32,
+            pitch: u32,
+            face: *const u16,
+        ) -> Handle;
         fn DeleteObject(object: Handle) -> i32;
     }
 
@@ -144,10 +172,7 @@ mod app {
         if let Some(named) = std::env::args_os().nth(1) {
             return PathBuf::from(named);
         }
-        let base = std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .or_else(|| std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)))
-            .unwrap_or_default();
+        let base = std::env::var_os("APPDATA").map(PathBuf::from).or_else(|| std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from))).unwrap_or_default();
         base.join("Jot").join("jot.txt")
     }
 
@@ -299,7 +324,8 @@ mod app {
             if RegisterClassExW(&class) == 0 {
                 return;
             }
-            let hwnd = CreateWindowExW(0, class_name.as_ptr(), wide("Jot").as_ptr(), WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 560, 640, null_mut(), null_mut(), instance, null_mut());
+            let hwnd =
+                CreateWindowExW(0, class_name.as_ptr(), wide("Jot").as_ptr(), WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, 560, 640, null_mut(), null_mut(), instance, null_mut());
             if hwnd.is_null() {
                 return;
             }

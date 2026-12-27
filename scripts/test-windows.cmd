@@ -47,8 +47,9 @@ if errorlevel 1 (
   goto :done
 )
 call :step "Node version" node --version
-call :step "onebar: tests" node --test tests/onebar/static.test.mjs tests/onebar/cli.test.mjs tests/onebar/url.test.mjs tests/onebar/example.test.mjs
+call :step "onebar: tests" cmd /c npm test
 call :step "onebar weighs the example site" node skills\onebar\scripts\weigh.mjs skills\onebar\example-site
+call :step "onebar opens the example site in a browser" node skills\onebar\scripts\weigh.mjs skills\onebar\example-site --browser
 
 :done
 echo ===== ALL STEPS FINISHED >> "%LOG%"

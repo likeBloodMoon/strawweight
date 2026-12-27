@@ -1,0 +1,3 @@
+# The same bytes on every system: the example site is weighed, and a stray CR has weight.
+* text=auto eol=lf
+*.cmd text eol=crlf

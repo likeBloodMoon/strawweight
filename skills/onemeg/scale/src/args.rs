@@ -1,6 +1,6 @@
 //! Command line.
 
-use crate::budget::{self, Budget};
+use crate::budget::{self, Budget, From};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -18,7 +18,7 @@ classes prints the weight classes and their limits.
   --pid <id>             weigh an app that is already running
 
   --class <name>         the weight class to judge against: utility (default),
-                         document or media. Each sets every limit below.
+                         document, media or studio. Each sets every limit below.
   --task <command>       after the idle reading, run this command to make the app
                          work, then weigh what it peaked at and what it kept.
                          The command sees the app's process id in ONEMEG_PID.
@@ -39,6 +39,8 @@ classes prints the weight classes and their limits.
   --sample <seconds>     how long to measure          (default 5)
   --task-timeout <seconds> give up on the task after this long (default 120)
   --keep                 leave the app running afterwards
+  --save <file>          also write the result to a file, as JSON
+  --compare <file>       show what each reading gained since a saved result
   --json                 print the result as JSON
   -h, --help             this text
   -v, --version          version
@@ -46,7 +48,8 @@ classes prints the weight classes and their limits.
 The class, single limits and the task can also live in onemeg.json in the
 folder you run from:
 { \"class\": \"document\", \"maxMemory\": \"30mb\", \"task\": \"scripts/open-big-file.cmd\" }
-Flags win over the file. A single limit wins over the class.";
+Flags win over the file. A single limit wins over the class. Raising the idle
+memory raises the peak by as much, unless the peak is set too.";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Args {
@@ -70,11 +73,13 @@ pub struct Args {
     pub max_peak: Option<u64>,
     pub max_kept: Option<u64>,
     pub max_freeze_ms: Option<u64>,
+    pub save: Option<PathBuf>,
+    pub compare: Option<PathBuf>,
 }
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
-    Weigh(Args),
+    Weigh(Box<Args>),
     Classes,
     Help,
     Version,
@@ -100,9 +105,7 @@ pub fn parse(argv: &[String]) -> Result<Command, String> {
             Some((f, v)) if f.starts_with("--") => (f, Some(v.to_string())),
             _ => (arg.as_str(), None),
         };
-        let mut value = |name: &str| -> Result<String, String> {
-            inline.clone().or_else(|| it.next().cloned()).ok_or_else(|| format!("{name} needs a value"))
-        };
+        let mut value = |name: &str| -> Result<String, String> { inline.clone().or_else(|| it.next().cloned()).ok_or_else(|| format!("{name} needs a value")) };
         match flag {
             "--" => {
                 a.app_args = it.cloned().collect();
@@ -125,6 +128,8 @@ pub fn parse(argv: &[String]) -> Result<Command, String> {
             "--max-peak" => a.max_peak = Some(budget::parse_size(&value("--max-peak")?)?),
             "--max-kept" => a.max_kept = Some(budget::parse_size(&value("--max-kept")?)?),
             "--max-freeze" => a.max_freeze_ms = Some(number("--max-freeze", &value("--max-freeze")?)?),
+            "--save" => a.save = Some(PathBuf::from(value("--save")?)),
+            "--compare" => a.compare = Some(PathBuf::from(value("--compare")?)),
             "--class" => a.class = Some(value("--class")?),
             "--task" => a.task = Some(value("--task")?),
             "--task-timeout" => a.task_timeout = Some(number("--task-timeout", &value("--task-timeout")?)?),
@@ -139,17 +144,7 @@ pub fn parse(argv: &[String]) -> Result<Command, String> {
     if a.file_only && a.app.is_none() && a.ship.is_none() {
         return Err("--file-only needs the app's path".into());
     }
-    for (name, v) in [("--settle", a.settle), ("--settle-max", a.settle_max), ("--sample", a.sample)] {
-        if let Some(v) = v {
-            if !(v.is_finite() && v >= 0.0) {
-                return Err(format!("{name} must be zero or more seconds"));
-            }
-        }
-    }
-    if a.sample == Some(0.0) {
-        return Err("--sample must be more than zero seconds".into());
-    }
-    Ok(Command::Weigh(a))
+    Ok(Command::Weigh(Box::new(a)))
 }
 
 /// How long to wait and how long to measure, in seconds, and the task to run in between.
@@ -170,47 +165,83 @@ fn unknown_class(name: &str) -> String {
     format!("there is no class \"{name}\" (the classes are: {})", names.join(", "))
 }
 
+/// A length of time in seconds that can really be waited for.
+fn seconds(name: &str, v: f64) -> Result<f64, String> {
+    if (0.0..=86_400.0).contains(&v) {
+        Ok(v)
+    } else {
+        Err(format!("{name} must be from 0 to 86400 seconds, got {v}"))
+    }
+}
+
 /// The class first, then single limits from onemeg.json, then flags.
 pub fn resolve(a: &Args, config: &BTreeMap<String, String>) -> Result<(Budget, Timing), String> {
     let class_name = a.class.clone().or_else(|| config.get("class").cloned()).unwrap_or_else(|| budget::DEFAULT_CLASS.to_string());
-    let mut b = Budget::of(budget::class(&class_name).ok_or_else(|| unknown_class(&class_name))?);
-    let mut settle = budget::DEFAULT_SETTLE;
-    let mut settle_max = budget::DEFAULT_SETTLE_MAX;
-    let mut sample = budget::DEFAULT_SAMPLE;
-    let mut task = None;
-    let mut task_timeout = budget::DEFAULT_TASK_TIMEOUT;
+    let class = budget::class(&class_name).ok_or_else(|| unknown_class(&class_name))?;
+    let mut b = Budget::of(class);
+    let mut t = Timing { settle: budget::DEFAULT_SETTLE, settle_max: budget::DEFAULT_SETTLE_MAX, sample: budget::DEFAULT_SAMPLE, task: None, task_timeout: budget::DEFAULT_TASK_TIMEOUT };
+    if config.contains_key("class") {
+        b.from = From::File;
+    }
     for (key, value) in config {
-        let bad = |_| format!("onemeg.json: \"{key}\" has a value that cannot be read: {value}");
+        let unreadable = || format!("onemeg.json: \"{key}\" has a value that cannot be read: {value}");
+        let size = || budget::parse_size(value).map_err(|_| unreadable());
+        let float = || value.parse::<f64>().map_err(|_| unreadable());
+        let whole = || value.parse::<u64>().map_err(|_| unreadable());
         match key.as_str() {
             "class" => {}
-            "task" => task = Some(value.clone()),
-            "taskTimeout" => task_timeout = value.parse().map_err(|_| bad(String::new()))?,
-            "maxFile" => b.max_file = budget::parse_size(value).map_err(bad)?,
-            "maxMemory" => b.max_memory = budget::parse_size(value).map_err(bad)?,
-            "maxPeak" => b.max_peak = budget::parse_size(value).map_err(bad)?,
-            "maxKept" => b.max_kept = budget::parse_size(value).map_err(bad)?,
-            "maxCpu" => b.max_cpu = value.parse().map_err(|_| bad(String::new()))?,
-            "maxFreeze" => b.max_freeze_ms = value.parse().map_err(|_| bad(String::new()))?,
-            "maxStartup" => b.max_startup_ms = value.parse().map_err(|_| bad(String::new()))?,
-            "settle" => settle = value.parse().map_err(|_| bad(String::new()))?,
-            "settleMax" => settle_max = value.parse().map_err(|_| bad(String::new()))?,
-            "sample" => sample = value.parse().map_err(|_| bad(String::new()))?,
+            "task" => t.task = Some(value.clone()),
+            "taskTimeout" => t.task_timeout = float()?,
+            "settle" => t.settle = float()?,
+            "settleMax" => t.settle_max = float()?,
+            "sample" => t.sample = float()?,
+            "maxFile" => b.set_file(size()?),
+            "maxMemory" => b.set_memory(size()?),
+            "maxPeak" => b.set_peak(size()?),
+            "maxKept" => b.set_kept(size()?),
+            "maxCpu" => b.set_cpu(float()?),
+            "maxFreeze" => b.set_freeze(whole()?),
+            "maxStartup" => b.set_startup(whole()?),
             other => return Err(format!("onemeg.json: unknown setting \"{other}\"")),
         }
     }
-    if let Some(v) = a.max_file { b.max_file = v }
-    if let Some(v) = a.max_memory { b.max_memory = v }
-    if let Some(v) = a.max_peak { b.max_peak = v }
-    if let Some(v) = a.max_kept { b.max_kept = v }
-    if let Some(v) = a.max_cpu { b.max_cpu = v }
-    if let Some(v) = a.max_freeze_ms { b.max_freeze_ms = v }
-    if let Some(v) = a.max_startup_ms { b.max_startup_ms = v }
+    if !b.own.is_empty() {
+        b.from = From::File;
+    }
+    // Which flags were given, whether or not the file had set the same limit already.
+    let flags = [a.max_file.is_some(), a.max_memory.is_some(), a.max_peak.is_some(), a.max_kept.is_some(), a.max_cpu.is_some(), a.max_freeze_ms.is_some(), a.max_startup_ms.is_some()];
+    if a.class.is_some() || flags.contains(&true) {
+        b.from = From::Flags;
+    }
+    a.max_file.into_iter().for_each(|v| b.set_file(v));
+    a.max_memory.into_iter().for_each(|v| b.set_memory(v));
+    a.max_peak.into_iter().for_each(|v| b.set_peak(v));
+    a.max_kept.into_iter().for_each(|v| b.set_kept(v));
+    a.max_cpu.into_iter().for_each(|v| b.set_cpu(v));
+    a.max_freeze_ms.into_iter().for_each(|v| b.set_freeze(v));
+    a.max_startup_ms.into_iter().for_each(|v| b.set_startup(v));
+    if !(b.max_cpu.is_finite() && b.max_cpu >= 0.0) {
+        return Err(format!("the idle CPU limit must be zero or more percent, got {}", b.max_cpu));
+    }
+    // More room at rest and the same peak would leave less room to work in than before.
+    if !b.own.contains(&"peak") {
+        b.max_peak = b.max_peak.saturating_add(b.max_memory.saturating_sub(class.max_memory));
+    }
     // An app cannot peak below what it holds at rest.
     b.max_peak = b.max_peak.max(b.max_memory);
-    let settle = a.settle.unwrap_or(settle);
+
+    t.settle = seconds("the time to settle", a.settle.unwrap_or(t.settle))?;
     // Never less than the minimum wait.
-    let settle_max = a.settle_max.unwrap_or(settle_max).max(settle);
-    Ok((b, Timing { settle, settle_max, sample: a.sample.unwrap_or(sample), task: a.task.clone().or(task), task_timeout: a.task_timeout.unwrap_or(task_timeout) }))
+    t.settle_max = seconds("the longest time to settle", a.settle_max.unwrap_or(t.settle_max))?.max(t.settle);
+    t.sample = seconds("the time to sample", a.sample.unwrap_or(t.sample))?;
+    if t.sample == 0.0 {
+        return Err("the time to sample must be more than zero seconds".into());
+    }
+    t.task_timeout = seconds("the task timeout", a.task_timeout.unwrap_or(t.task_timeout))?;
+    if let Some(task) = &a.task {
+        t.task = Some(task.clone());
+    }
+    Ok((b, t))
 }
 
 #[cfg(test)]
@@ -222,7 +253,7 @@ mod tests {
     }
     fn weigh(s: &str) -> Args {
         match parse(&argv(s)).unwrap() {
-            Command::Weigh(a) => a,
+            Command::Weigh(a) => *a,
             other => panic!("{other:?}"),
         }
     }
@@ -256,7 +287,6 @@ mod tests {
         assert!(parse(&argv("weigh a --max-file")).is_err());
         assert!(parse(&argv("weigh a --max-file lots")).is_err());
         assert!(parse(&argv("weigh a --frobnicate")).is_err());
-        assert!(parse(&argv("weigh a --sample 0")).is_err());
         assert!(parse(&argv("weigh --file-only")).is_err());
     }
 
@@ -292,6 +322,49 @@ mod tests {
         let (b, t) = resolve(&weigh("weigh a --class media --max-peak 300mb --task other"), &config).unwrap();
         assert_eq!((b.class, b.max_peak), ("media", 300 * budget::MB));
         assert_eq!(t.task.as_deref(), Some("other"));
-        assert!(resolve(&weigh("weigh a --class heavyweight"), &BTreeMap::new()).unwrap_err().contains("utility, document, media"));
+        assert!(resolve(&weigh("weigh a --class heavyweight"), &BTreeMap::new()).unwrap_err().contains("utility, document, media, studio"));
+    }
+
+    fn from_file(json: &str) -> Result<(Budget, Timing), String> {
+        resolve(&weigh("weigh a"), &budget::parse_flat_json(json).unwrap())
+    }
+
+    #[test]
+    fn raising_the_memory_at_rest_raises_the_peak_with_it() {
+        let utility = budget::class("utility").unwrap();
+        let (b, _) = from_file(r#"{ "maxMemory": "200mb" }"#).unwrap();
+        assert_eq!(b.max_peak, 200 * budget::MB + (utility.max_peak - utility.max_memory));
+        let (b, _) = from_file(r#"{ "maxMemory": "200mb", "maxPeak": "300mb" }"#).unwrap();
+        assert_eq!(b.max_peak, 300 * budget::MB, "a peak someone set is theirs");
+        let (b, _) = from_file(r#"{ "maxMemory": "5mb" }"#).unwrap();
+        assert_eq!(b.max_peak, utility.max_peak, "less at rest does not take away room to work");
+        let (b, _) = from_file(r#"{ "maxMemory": "200mb", "maxPeak": "50mb" }"#).unwrap();
+        assert_eq!(b.max_peak, 200 * budget::MB, "never below what is allowed at rest");
+        let (b, _) = resolve(&weigh("weigh a --max-memory 18446744073709551615"), &BTreeMap::new()).unwrap();
+        assert_eq!(b.max_peak, u64::MAX, "as good as no limit, and not a crash");
+    }
+
+    #[test]
+    fn who_set_the_limits_is_remembered() {
+        let of = |line: &str, json: &str| {
+            let (b, _) = resolve(&weigh(line), &budget::parse_flat_json(json).unwrap()).unwrap();
+            (b.from, b.own)
+        };
+        assert_eq!(of("weigh a", "{}"), (From::Default, vec![]));
+        assert_eq!(of("weigh a", r#"{ "task": "x" }"#), (From::Default, vec![]), "a task is not a limit");
+        assert_eq!(of("weigh a", r#"{ "class": "media" }"#), (From::File, vec![]));
+        assert_eq!(of("weigh a", r#"{ "maxKept": "2mb" }"#), (From::File, vec!["kept"]));
+        assert_eq!(of("weigh a --class media", "{}"), (From::Flags, vec![]));
+        assert_eq!(of("weigh a --max-kept 3mb --max-file 2mb", r#"{ "maxKept": "2mb" }"#), (From::Flags, vec!["kept", "file"]));
+    }
+
+    #[test]
+    fn times_and_shares_that_make_no_sense_are_errors() {
+        for json in [r#"{ "settle": -1 }"#, r#"{ "sample": 0 }"#, r#"{ "taskTimeout": -5 }"#, r#"{ "settleMax": 1e300 }"#, r#"{ "maxCpu": -1 }"#, r#"{ "maxFreeze": 1.5 }"#] {
+            assert!(from_file(json).is_err(), "{json}");
+        }
+        for line in ["weigh a --settle -1", "weigh a --settle nan", "weigh a --sample 0", "weigh a --task-timeout -1", "weigh a --max-cpu nan", "weigh a --max-cpu inf"] {
+            assert!(resolve(&weigh(line), &BTreeMap::new()).is_err(), "{line}");
+        }
     }
 }
