@@ -225,7 +225,7 @@ pub fn resolve(a: &Args, config: &BTreeMap<String, String>) -> Result<(Budget, T
     }
     // More room at rest and the same peak would leave less room to work in than before.
     if !b.own.contains(&"peak") {
-        b.max_peak += b.max_memory.saturating_sub(class.max_memory);
+        b.max_peak = b.max_peak.saturating_add(b.max_memory.saturating_sub(class.max_memory));
     }
     // An app cannot peak below what it holds at rest.
     b.max_peak = b.max_peak.max(b.max_memory);
@@ -340,6 +340,8 @@ mod tests {
         assert_eq!(b.max_peak, utility.max_peak, "less at rest does not take away room to work");
         let (b, _) = from_file(r#"{ "maxMemory": "200mb", "maxPeak": "50mb" }"#).unwrap();
         assert_eq!(b.max_peak, 200 * budget::MB, "never below what is allowed at rest");
+        let (b, _) = resolve(&weigh("weigh a --max-memory 18446744073709551615"), &BTreeMap::new()).unwrap();
+        assert_eq!(b.max_peak, u64::MAX, "as good as no limit, and not a crash");
     }
 
     #[test]
